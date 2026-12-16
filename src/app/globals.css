@@ -69,14 +69,255 @@ body {
 
 .diagram-wrap {
   margin: 16px 0;
-  display: flex;
-  justify-content: center;
+  width: 100%;
   overflow-x: auto;
 }
 
 .diagram-wrap svg {
   max-width: 100%;
   height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+/* Semantic SVG diagram classes (camp2-mock & future STEM/Bio figures) */
+.diagram-wrap svg.fig {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
+
+.diagram-wrap .figrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+}
+
+.diagram-wrap .figrow svg.fig {
+  flex: 1 1 220px;
+  max-width: 360px;
+}
+
+.diagram-wrap svg .ax {
+  stroke: #111827;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.diagram-wrap svg .gr {
+  stroke: #cbd5e1;
+  stroke-width: 1;
+  fill: none;
+}
+
+.diagram-wrap svg .tk {
+  fill: #4b5565;
+  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.diagram-wrap svg .tt {
+  fill: #111827;
+  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.diagram-wrap svg .cv {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.diagram-wrap svg .c1 {
+  stroke: #1e3a5f;
+}
+
+.diagram-wrap svg .c2 {
+  stroke: #c2410c;
+  stroke-dasharray: 7 4;
+}
+
+.diagram-wrap svg .c3 {
+  stroke: #0f766e;
+  stroke-dasharray: 2 4;
+}
+
+.diagram-wrap svg .c1t {
+  fill: #1e3a5f;
+}
+
+.diagram-wrap svg .c2t {
+  fill: #c2410c;
+}
+
+.diagram-wrap svg .c3t {
+  fill: #0f766e;
+}
+
+.diagram-wrap svg .cl {
+  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.diagram-wrap svg .dash {
+  stroke: #64748b;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+  fill: none;
+}
+
+.diagram-wrap svg .bub {
+  fill: #ffffff;
+  stroke: #111827;
+  stroke-width: 1.4;
+}
+
+.diagram-wrap svg .bl {
+  fill: #111827;
+  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.diagram-wrap svg .dot {
+  fill: #111827;
+}
+
+.diagram-wrap svg .fill1 {
+  fill: #1e3a5f;
+  opacity: 0.85;
+}
+
+.diagram-wrap svg .fill2 {
+  fill: #c2410c;
+  opacity: 0.78;
+}
+
+.diagram-wrap svg .sh {
+  fill: #ffffff;
+  stroke: #111827;
+  stroke-width: 1.3;
+}
+
+.diagram-wrap svg .shf {
+  fill: #eef2f7;
+  stroke: #1e3a5f;
+  stroke-width: 1.2;
+}
+
+.diagram-wrap svg .shd {
+  fill: #1e3a5f;
+  opacity: 0.78;
+}
+
+.diagram-wrap svg .ln {
+  stroke: #111827;
+  stroke-width: 1.5;
+  fill: none;
+}
+
+.diagram-wrap svg .lnd {
+  stroke-dasharray: 5 4;
+}
+
+.diagram-wrap svg .th {
+  stroke: #1e3a5f;
+  stroke-width: 2.4;
+  fill: none;
+}
+
+.diagram-wrap svg .tk2 {
+  stroke: #c2410c;
+  stroke-width: 3.2;
+  fill: none;
+}
+
+.diagram-wrap svg .br {
+  fill: none;
+  stroke: #111827;
+  stroke-width: 1.3;
+}
+
+.diagram-wrap svg .bm {
+  fill: #e0e7ff;
+  stroke: #1e3a5f;
+  stroke-width: 1.3;
+}
+
+.diagram-wrap svg .cap {
+  fill: #ffedd5;
+  stroke: #c2410c;
+  stroke-width: 1.4;
+}
+
+.diagram-wrap svg .tube {
+  fill: none;
+  stroke: #1e3a5f;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+/* Booktabs academic data tables inside questions */
+.diagram-wrap table.dt {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  border-top: 1.5px solid #111827;
+  border-bottom: 1.5px solid #111827;
+  background: var(--paper);
+}
+
+.diagram-wrap table.dt th,
+.diagram-wrap table.dt td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.diagram-wrap table.dt th {
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid #111827;
+}
+
+.diagram-wrap table.dt td {
+  border-bottom: 1px solid var(--hairline);
+  color: var(--secondary);
+}
+
+.diagram-wrap table.dt tr:last-child td {
+  border-bottom: 0;
+}
+
+.diagram-wrap table.dt tbody tr:hover td,
+.diagram-wrap table.dt tr:not(:first-child):hover td {
+  background: var(--surface-subtle);
+}
+
+/* Lightbox zoomed SVG scaling */
+.diagram-lightbox-svg svg,
+.diagram-lightbox-svg svg.fig {
+  max-width: 100% !important;
+  width: min(820px, 86vw) !important;
+  height: auto !important;
+}
+
+.diagram-lightbox-svg .figrow svg.fig {
+  width: auto !important;
+  max-width: 420px !important;
 }
 
 .rich-content p {

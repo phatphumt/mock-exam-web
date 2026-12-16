@@ -32,6 +32,7 @@ import {
   type AnswerMap,
 } from "@/lib/grading";
 import { RichContent } from "./RichContent";
+import { DiagramFigure } from "./DiagramFigure";
 import {
   AnimatedAccordion,
   AnimatedNumber,
@@ -342,16 +343,14 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
     summary.maxTotal > 0 ? summary.earnedTotal / summary.maxTotal : 0;
   const isHighScore = scoreRatio >= 0.75;
 
-  const renderDiagram = (item: { svg?: string; diagram?: string }) => {
-    const svg = item.svg || (item.diagram ? exam.diagrams[item.diagram] : "");
-    if (!svg) return null;
-    return (
-      <div
-        className="diagram-wrap"
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-    );
-  };
+  const renderDiagram = useCallback(
+    (item: { svg?: string; diagram?: string }) => {
+      const svg = item.svg || (item.diagram ? exam.diagrams[item.diagram] : "");
+      if (!svg) return null;
+      return <DiagramFigure html={svg} isEn={isEn} />;
+    },
+    [exam.diagrams, isEn]
+  );
 
   const metaParts = [exam.subtitle, exam.summary || exam.formatSummary].filter(
     Boolean
