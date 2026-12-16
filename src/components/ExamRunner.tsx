@@ -49,6 +49,27 @@ interface ExamRunnerProps {
 
 const DEFAULT_PAGE_SIZE = 25;
 
+const SUP_MAP: Record<string, string> = {
+  "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+  "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+  "-": "⁻", "+": "⁺", "T": "ᵀ", "n": "ⁿ",
+};
+
+const SUB_MAP: Record<string, string> = {
+  "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄",
+  "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+};
+
+function formatSelectOption(opt: string): string {
+  return opt
+    .replace(/\^\{?(-?[0-9Tn]+)\}?/g, (_, s: string) =>
+      s.split("").map((ch) => SUP_MAP[ch] || ch).join("")
+    )
+    .replace(/_\{?([0-9]+)\}?/g, (_, s: string) =>
+      s.split("").map((ch) => SUB_MAP[ch] || ch).join("")
+    );
+}
+
 export function ExamRunner({ exam }: ExamRunnerProps) {
   const isEn = exam.lang === "en";
   const isDecimal = useMemo(() => isDecimalScaleExam(exam), [exam]);
@@ -1632,7 +1653,7 @@ const Part2Card = React.memo(function Part2Card({
                   <option value="">{isEn ? "Select" : "เลือก"}</option>
                   {f.options.map((opt) => (
                     <option key={opt} value={opt}>
-                      {opt}
+                      {formatSelectOption(opt)}
                     </option>
                   ))}
                 </select>
@@ -1654,7 +1675,11 @@ const Part2Card = React.memo(function Part2Card({
               {f.unit && <span className="text-[var(--muted)]">{f.unit}</span>}
               {graded && !ok && (
                 <span className="font-mono-tabular text-xs font-medium text-[var(--err)]">
-                  {UI.keyPrefix}: {f.displayAnswer || f.display || f.expected}
+                  {UI.keyPrefix}:{" "}
+                  <RichContent
+                    html={String(f.displayAnswer || f.display || f.expected || "")}
+                    inline
+                  />
                 </span>
               )}
             </div>

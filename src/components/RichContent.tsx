@@ -12,12 +12,26 @@ interface RichContentProps {
 const MATH_REGEX =
   /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$)/g;
 
+function braceScripts(expr: string): string {
+  return expr
+    .replace(/\^(-?[A-Za-z0-9]+)/g, "^{$1}")
+    .replace(/_([A-Za-z0-9]+)/g, "_{$1}")
+    .replace(/^det\(/, "\\det(")
+    .replace(/^tr\(/, "\\operatorname{tr}(");
+}
+
 function normalizeBareMath(input: string): string {
-  // Convert bare subscript/superscript tokens like X_11, a_{12}, A^-1 outside HTML tags & existing math
-  return input.replace(
-    /(^|[\s(])([A-Za-z](?:_\{?[A-Za-z0-9,]+\}?|\^\{?-?[A-Za-z0-9,]+\}?)+)(?=[\s)=,;:.]|$)/g,
-    "$1$$$2$$"
+  // Convert bare math expressions like (A^-1)_11, (M(5)^-1)_22, tr(B^-1), det(2AB^T), X_11, k_inf
+  let out = input.replace(
+    /(^|[\s:])((?:(?:det|tr)\([^)]*[\^_][^)]*\))|(?:\([A-Za-z0-9()+\-*/^_]+\)(?:[\^_]\{?-?[A-Za-z0-9,]+\}?)+)|(?:[A-Za-z](?:[\^_]\{?-?[A-Za-z0-9,]+\}?)+))(?=[\s)=,;:.]|$)/g,
+    (_, pre: string, expr: string) => `${pre}$${braceScripts(expr)}$`
   );
+  // Also format standalone det(A), det(B), det(2A), det(AB), det(C)
+  out = out.replace(
+    /(^|[\s:])(det\([A-Za-z0-9]+\))(?=[\s=]|$)/g,
+    (_, pre: string, expr: string) => `${pre}$${braceScripts(expr)}$`
+  );
+  return out;
 }
 
 function renderMathInHtml(input: string): string {
