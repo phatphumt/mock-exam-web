@@ -1,0 +1,74 @@
+import { NextResponse } from "next/server";
+import { requireApiKey } from "@/lib/auth";
+import { deleteExam, getExamBySlug, updateExamMeta } from "@/lib/exam-service";
+import { updateExamSchema } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+type RouteContext = { params: Promise<{ slug: string }> };
+
+export async function GET(_request: Request, context: RouteContext) {
+  try {
+    const { slug } = await context.params;
+    const exam = await getExamBySlug(slug);
+    if (!exam) {
+      return NextResponse.json({ error: "Exam not found" }, { status: 404 });
+    }
+    return NextResponse.json({ exam });
+  } catch (err) {
+    console.error("GET /api/exams/[slug] error:", err);
+    return NextResponse.json(
+      { error: "Failed to load exam" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const authError = requireApiKey(request);
+  if (authError) return authError;
+
+  try {
+    const { slug } = await context.params;
+    const body = await request.json();
+    const parsed = updateExamSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid exam update payload", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const updated = await updateExamMeta(slug, parsed.data);
+    if (!updated) {
+      return NextResponse.json({ error: "Exam not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, exam: updated });
+  } catch (err) {
+    console.error("PATCH /api/exams/[slug] error:", err);
+    return NextResponse.json(
+      { error: "Failed to update exam" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request, context: RouteContext) {
+  const authError = requireApiKey(request);
+  if (authError) return authError;
+
+  try {
+    const { slug } = await context.params;
+    const deleted = await deleteExam(slug);
+    if (!deleted) {
+      return NextResponse.json({ error: "Exam not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, deleted: slug });
+  } catch (err) {
+    console.error("DELETE /api/exams/[slug] error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete exam" },
+      { status: 500 }
+    );
+  }
+}

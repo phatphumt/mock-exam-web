@@ -1,0 +1,50 @@
+import { NextResponse } from "next/server";
+import { requireApiKey } from "@/lib/auth";
+import { listExams, upsertExam } from "@/lib/exam-service";
+import { createExamSchema } from "@/lib/validation";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const subject = searchParams.get("subject") || undefined;
+    const q = searchParams.get("q") || undefined;
+    const exams = await listExams({ subject, q });
+    return NextResponse.json({ exams, count: exams.length });
+  } catch (err) {
+    console.error("GET /api/exams error:", err);
+    return NextResponse.json(
+      { error: "Failed to list exams" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  const authError = requireApiKey(request);
+  if (authError) return authError;
+
+  try {
+    const body = await request.json();
+    const parsed = createExamSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Invalid exam payload", details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const exam = await upsertExam(parsed.data);
+    return NextResponse.json(
+      { ok: true, slug: exam.slug, exam },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error("POST /api/exams error:", err);
+    return NextResponse.json(
+      { error: "Failed to save exam" },
+      { status: 500 }
+    );
+  }
+}
