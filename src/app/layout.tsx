@@ -24,7 +24,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Mock Exam Archive",
+  title: "phatphummock888",
   description:
     "Bilingual practice exam archive and interactive OMR/written grader with KaTeX math, PDF split view, and REST API",
 };

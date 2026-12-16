@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const exam = await getExamBySlug(slug);
   if (!exam) return { title: "Exam Not Found" };
   return {
-    title: `${exam.title} | Mock Exam Archive`,
+    title: `${exam.title} | phatphummock888`,
     description: exam.subtitle || exam.formatSummary || exam.subject,
   };
 }

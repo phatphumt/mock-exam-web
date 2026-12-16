@@ -95,7 +95,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
       <header className="mb-6 flex items-baseline justify-between gap-4">
         <div className="flex items-baseline gap-3">
           <h1 className="m-0 text-2xl font-medium leading-tight tracking-[-0.015em] text-[var(--ink)]">
-            Mock Exam Archive
+            phatphummock888
           </h1>
           <span className="font-mono-tabular text-xs text-[var(--muted)]">
             {filtered.length} ชุดข้อสอบ

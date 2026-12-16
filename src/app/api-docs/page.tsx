@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ApiDocsView } from "@/components/ApiDocsView";
 
 export const metadata: Metadata = {
-  title: "Exam API Reference | Mock Exam Archive",
+  title: "Exam API Reference | phatphummock888",
   description:
     "REST API endpoints and examples for adding exams, questions, and PDFs",
 };
