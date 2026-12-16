@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
 import { deleteQuestionById, updateQuestionById } from "@/lib/exam-service";
+import { revalidateExamCaches } from "@/lib/revalidate";
 import { updateQuestionSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
+export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string; questionId: string }> };
 
@@ -26,6 +28,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     if (!updated) {
       return NextResponse.json({ error: "Question not found" }, { status: 404 });
     }
+    revalidateExamCaches(slug);
     return NextResponse.json({ ok: true, question: updated });
   } catch (err) {
     console.error("PATCH /api/exams/[slug]/questions/[questionId] error:", err);
@@ -46,6 +49,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     if (!deleted) {
       return NextResponse.json({ error: "Question not found" }, { status: 404 });
     }
+    revalidateExamCaches(slug);
     return NextResponse.json({ ok: true, deleted: questionId });
   } catch (err) {
     console.error("DELETE /api/exams/[slug]/questions/[questionId] error:", err);

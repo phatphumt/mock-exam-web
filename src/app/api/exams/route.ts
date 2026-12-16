@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
 import { listExams, upsertExam } from "@/lib/exam-service";
+import { revalidateExamCaches } from "@/lib/revalidate";
 import { createExamSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
+export const preferredRegion = "sin1";
 
 export async function GET(request: Request) {
   try {
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
     }
 
     const exam = await upsertExam(parsed.data);
+    revalidateExamCaches(exam.slug);
     return NextResponse.json(
       { ok: true, slug: exam.slug, exam },
       { status: 201 }

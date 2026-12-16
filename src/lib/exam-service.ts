@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { ensureDb } from "./db";
+import { ensureDb, getDb, isMissingTableError } from "./db";
 import { exams, questions, type ExamRow, type QuestionRow } from "./db/schema";
 import type {
   ExamDetail,
@@ -97,37 +97,40 @@ function rowToExamSummary(
   };
 }
 
+async function runListExamsQuery() {
+  const db = getDb();
+  return db
+    .select({
+      exam: exams,
+      part1Count: sql<number>`COALESCE(SUM(CASE WHEN ${questions.section} = 'part1' THEN 1 ELSE 0 END), 0)`,
+      part2Count: sql<number>`COALESCE(SUM(CASE WHEN ${questions.section} = 'part2' THEN 1 ELSE 0 END), 0)`,
+    })
+    .from(exams)
+    .leftJoin(questions, eq(exams.slug, questions.examSlug))
+    .groupBy(exams.slug)
+    .orderBy(desc(exams.date), desc(exams.updatedAt));
+}
+
 export async function listExams(filters?: {
   subject?: string;
   q?: string;
 }): Promise<ExamSummary[]> {
-  const db = await ensureDb();
-  const examRows = await db
-    .select()
-    .from(exams)
-    .orderBy(desc(exams.date), desc(exams.updatedAt));
-
-  const countRows = await db
-    .select({
-      examSlug: questions.examSlug,
-      section: questions.section,
-      count: sql<number>`count(*)`,
-    })
-    .from(questions)
-    .groupBy(questions.examSlug, questions.section);
-
-  const countMap = new Map<string, { part1: number; part2: number }>();
-  for (const r of countRows) {
-    const cur = countMap.get(r.examSlug) || { part1: 0, part2: 0 };
-    if (r.section === "part2") cur.part2 = Number(r.count) || 0;
-    else cur.part1 = Number(r.count) || 0;
-    countMap.set(r.examSlug, cur);
+  let rows;
+  try {
+    rows = await runListExamsQuery();
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    await ensureDb();
+    rows = await runListExamsQuery();
   }
 
-  let summaries = examRows.map((row) => {
-    const c = countMap.get(row.slug) || { part1: 0, part2: 0 };
-    return rowToExamSummary(row, c.part1, c.part2);
-  });
+  let summaries = rows.map((row) =>
+    rowToExamSummary(
+      row.exam,
+      Number(row.part1Count) || 0,
+      Number(row.part2Count) || 0
+    )
+  );
 
   if (filters?.subject && filters.subject !== "All") {
     const target = filters.subject.toLowerCase();
@@ -155,16 +158,30 @@ export async function listExams(filters?: {
   return summaries;
 }
 
-export async function getExamBySlug(slug: string): Promise<ExamDetail | null> {
-  const db = await ensureDb();
-  const [row] = await db.select().from(exams).where(eq(exams.slug, slug)).limit(1);
-  if (!row) return null;
+async function runGetExamQuery(slug: string) {
+  const db = getDb();
+  const [[row], qRows] = await Promise.all([
+    db.select().from(exams).where(eq(exams.slug, slug)).limit(1),
+    db
+      .select()
+      .from(questions)
+      .where(eq(questions.examSlug, slug))
+      .orderBy(asc(questions.section), asc(questions.num)),
+  ]);
+  return { row, qRows };
+}
 
-  const qRows = await db
-    .select()
-    .from(questions)
-    .where(eq(questions.examSlug, slug))
-    .orderBy(asc(questions.section), asc(questions.num));
+export async function getExamBySlug(slug: string): Promise<ExamDetail | null> {
+  let result;
+  try {
+    result = await runGetExamQuery(slug);
+  } catch (err) {
+    if (!isMissingTableError(err)) throw err;
+    await ensureDb();
+    result = await runGetExamQuery(slug);
+  }
+  const { row, qRows } = result;
+  if (!row) return null;
 
   const part1: Part1Question[] = [];
   const part2: Part2Problem[] = [];

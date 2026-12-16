@@ -4,8 +4,10 @@ import path from "node:path";
 import { put } from "@vercel/blob";
 import { requireApiKey } from "@/lib/auth";
 import { getExamBySlug, updateExamMeta } from "@/lib/exam-service";
+import { revalidateExamCaches } from "@/lib/revalidate";
 
 export const dynamic = "force-dynamic";
+export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -66,6 +68,7 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const updated = await updateExamMeta(slug, updates);
+    revalidateExamCaches(slug);
     return NextResponse.json({
       ok: true,
       examPdfUrl: updated?.examPdfUrl,

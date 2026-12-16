@@ -49,66 +49,70 @@ export function getDb(): LibSQLDatabase<typeof schema> {
 export async function ensureDb(): Promise<LibSQLDatabase<typeof schema>> {
   const client = getLibsqlClient();
   if (!initializedPromise) {
-    initializedPromise = (async () => {
-      await client.execute("PRAGMA foreign_keys = ON;");
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS exams (
-          slug TEXT PRIMARY KEY,
-          title TEXT NOT NULL,
-          subtitle TEXT NOT NULL DEFAULT '',
-          subject TEXT NOT NULL,
-          level TEXT NOT NULL DEFAULT '',
-          format_summary TEXT NOT NULL DEFAULT '',
-          summary TEXT NOT NULL DEFAULT '',
-          lang TEXT NOT NULL DEFAULT 'th',
-          mode TEXT NOT NULL DEFAULT 'mcq',
-          total_points REAL NOT NULL DEFAULT 100,
-          points_each REAL,
-          question_prefix TEXT,
-          default_lead_in TEXT,
-          instructions_html TEXT NOT NULL DEFAULT '',
-          part1_title TEXT,
-          part1_meta TEXT,
-          part2_title TEXT,
-          part2_meta TEXT,
-          choice_labels_json TEXT,
-          ibo_points_json TEXT,
-          diagrams_json TEXT NOT NULL DEFAULT '{}',
-          tags_json TEXT NOT NULL DEFAULT '[]',
-          storage_key TEXT NOT NULL,
-          exam_pdf_url TEXT NOT NULL DEFAULT '',
-          solutions_pdf_url TEXT NOT NULL DEFAULT '',
-          date TEXT NOT NULL,
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );
-      `);
-      await client.execute(`
-        CREATE TABLE IF NOT EXISTS questions (
-          id TEXT PRIMARY KEY,
-          exam_slug TEXT NOT NULL REFERENCES exams(slug) ON DELETE CASCADE,
-          section TEXT NOT NULL DEFAULT 'part1',
-          num INTEGER NOT NULL,
-          part2_id TEXT,
-          title TEXT,
-          points REAL,
-          stem TEXT NOT NULL DEFAULT '',
-          prompt_end TEXT,
-          lead_in TEXT,
-          diagram_key TEXT,
-          svg TEXT,
-          payload_json TEXT NOT NULL DEFAULT '{}',
-          solution_html TEXT NOT NULL DEFAULT '',
-          created_at TEXT NOT NULL,
-          updated_at TEXT NOT NULL
-        );
-      `);
-      await client.execute(`
-        CREATE INDEX IF NOT EXISTS questions_exam_section_num_idx
-        ON questions (exam_slug, section, num);
-      `);
-    })();
+    initializedPromise = client
+      .batch(
+        [
+          "PRAGMA foreign_keys = ON;",
+          `CREATE TABLE IF NOT EXISTS exams (
+            slug TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            subtitle TEXT NOT NULL DEFAULT '',
+            subject TEXT NOT NULL,
+            level TEXT NOT NULL DEFAULT '',
+            format_summary TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            lang TEXT NOT NULL DEFAULT 'th',
+            mode TEXT NOT NULL DEFAULT 'mcq',
+            total_points REAL NOT NULL DEFAULT 100,
+            points_each REAL,
+            question_prefix TEXT,
+            default_lead_in TEXT,
+            instructions_html TEXT NOT NULL DEFAULT '',
+            part1_title TEXT,
+            part1_meta TEXT,
+            part2_title TEXT,
+            part2_meta TEXT,
+            choice_labels_json TEXT,
+            ibo_points_json TEXT,
+            diagrams_json TEXT NOT NULL DEFAULT '{}',
+            tags_json TEXT NOT NULL DEFAULT '[]',
+            storage_key TEXT NOT NULL,
+            exam_pdf_url TEXT NOT NULL DEFAULT '',
+            solutions_pdf_url TEXT NOT NULL DEFAULT '',
+            date TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );`,
+          `CREATE TABLE IF NOT EXISTS questions (
+            id TEXT PRIMARY KEY,
+            exam_slug TEXT NOT NULL REFERENCES exams(slug) ON DELETE CASCADE,
+            section TEXT NOT NULL DEFAULT 'part1',
+            num INTEGER NOT NULL,
+            part2_id TEXT,
+            title TEXT,
+            points REAL,
+            stem TEXT NOT NULL DEFAULT '',
+            prompt_end TEXT,
+            lead_in TEXT,
+            diagram_key TEXT,
+            svg TEXT,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            solution_html TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          );`,
+          `CREATE INDEX IF NOT EXISTS questions_exam_section_num_idx
+          ON questions (exam_slug, section, num);`,
+        ],
+        "write"
+      )
+      .then(() => undefined);
   }
   await initializedPromise;
   return getDb();
+}
+
+export function isMissingTableError(err: unknown): boolean {
+  const msg = String(err instanceof Error ? err.message : err || "").toLowerCase();
+  return msg.includes("no such table");
 }

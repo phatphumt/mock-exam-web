@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
 import { addQuestionsToExam, getExamBySlug } from "@/lib/exam-service";
+import { revalidateExamCaches } from "@/lib/revalidate";
 import { addQuestionsBodySchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
+export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
@@ -62,6 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (!created) {
       return NextResponse.json({ error: "Exam not found" }, { status: 404 });
     }
+    revalidateExamCaches(slug);
 
     return NextResponse.json(
       { ok: true, added: created.length, questions: created },
