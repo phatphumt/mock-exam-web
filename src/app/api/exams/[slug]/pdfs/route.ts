@@ -1,8 +1,14 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { put } from "@vercel/blob";
 import { requireApiKey } from "@/lib/auth";
+import {
+  notifyDiscordExamUpdate,
+  shouldNotifyFromRequest,
+  type DiscordExamEvent,
+  type PdfAttachmentInput,
+} from "@/lib/discord-webhook";
 import { getExamBySlug, updateExamMeta } from "@/lib/exam-service";
 import { revalidateExamCaches } from "@/lib/revalidate";
 
@@ -14,13 +20,13 @@ type RouteContext = { params: Promise<{ slug: string }> };
 async function savePdfFile(
   slug: string,
   kind: "exam" | "solutions",
-  file: File
+  buffer: Buffer
 ): Promise<string> {
   const filename = `${kind}.pdf`;
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN?.trim();
 
   if (blobToken) {
-    const blob = await put(`pdfs/${slug}/${filename}`, file, {
+    const blob = await put(`pdfs/${slug}/${filename}`, buffer, {
       access: "public",
       addRandomSuffix: true,
       contentType: "application/pdf",
@@ -31,8 +37,7 @@ async function savePdfFile(
 
   const destDir = path.join(process.cwd(), "public", "pdfs", slug);
   await fs.mkdir(destDir, { recursive: true });
-  const arrayBuffer = await file.arrayBuffer();
-  await fs.writeFile(path.join(destDir, filename), Buffer.from(arrayBuffer));
+  await fs.writeFile(path.join(destDir, filename), buffer);
   return `/pdfs/${slug}/${filename}`;
 }
 
@@ -58,12 +63,24 @@ export async function POST(request: Request, context: RouteContext) {
     const solutionsPdf = formData.get("solutions");
 
     const updates: { examPdfUrl?: string; solutionsPdfUrl?: string } = {};
+    let examPdfAttachment: PdfAttachmentInput | null = null;
+    let solutionsPdfAttachment: PdfAttachmentInput | null = null;
 
     if (examPdf instanceof File && examPdf.size > 0) {
-      updates.examPdfUrl = await savePdfFile(slug, "exam", examPdf);
+      const buffer = Buffer.from(await examPdf.arrayBuffer());
+      updates.examPdfUrl = await savePdfFile(slug, "exam", buffer);
+      examPdfAttachment = {
+        filename: examPdf.name || `${slug}_mock_exam.pdf`,
+        buffer,
+      };
     }
     if (solutionsPdf instanceof File && solutionsPdf.size > 0) {
-      updates.solutionsPdfUrl = await savePdfFile(slug, "solutions", solutionsPdf);
+      const buffer = Buffer.from(await solutionsPdf.arrayBuffer());
+      updates.solutionsPdfUrl = await savePdfFile(slug, "solutions", buffer);
+      solutionsPdfAttachment = {
+        filename: solutionsPdf.name || `${slug}_mock_exam_solutions.pdf`,
+        buffer,
+      };
     }
 
     if (!updates.examPdfUrl && !updates.solutionsPdfUrl) {
@@ -75,6 +92,27 @@ export async function POST(request: Request, context: RouteContext) {
 
     const updated = await updateExamMeta(slug, updates);
     revalidateExamCaches(slug);
+
+    if (shouldNotifyFromRequest(request) && updated && !updated.isArchived) {
+      const { searchParams } = new URL(request.url);
+      const rawEvent = searchParams.get("event");
+      const event: DiscordExamEvent =
+        rawEvent === "created" || rawEvent === "updated"
+          ? rawEvent
+          : "pdfs_updated";
+
+      after(() =>
+        notifyDiscordExamUpdate({
+          exam: updated,
+          event,
+          attachments: {
+            examPdf: examPdfAttachment,
+            solutionsPdf: solutionsPdfAttachment,
+          },
+        })
+      );
+    }
+
     return NextResponse.json({
       ok: true,
       examPdfUrl: updated?.examPdfUrl,

@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
+import {
+  notifyDiscordExamUpdate,
+  shouldNotifyFromRequest,
+} from "@/lib/discord-webhook";
 import {
   deleteExam,
   getExamBySlug,
@@ -59,6 +63,17 @@ export async function PATCH(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Exam not found" }, { status: 404 });
     }
     revalidateExamCaches(slug);
+
+    const changedKeys = Object.keys(parsed.data).filter((k) => k !== "archivedAt");
+    if (shouldNotifyFromRequest(request) && !updated.isArchived && changedKeys.length > 0) {
+      after(() =>
+        notifyDiscordExamUpdate({
+          exam: updated,
+          event: "updated",
+        })
+      );
+    }
+
     return NextResponse.json({ ok: true, exam: updated });
   } catch (err) {
     console.error("PATCH /api/exams/[slug] error:", err);

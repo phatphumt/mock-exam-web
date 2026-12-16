@@ -408,9 +408,14 @@ export async function getExamMetaBySlug(slug: string): Promise<ExamSummary | nul
   return rowToExamSummary(row, 0, 0);
 }
 
-export async function upsertExam(
+export function getDefaultExpiresAt(days = 7): string {
+  const utc7Ms = Date.now() + 7 * 60 * 60 * 1000 + days * 24 * 60 * 60 * 1000;
+  return new Date(utc7Ms).toISOString().slice(0, 10);
+}
+
+export async function upsertExamWithStatus(
   input: z.infer<typeof createExamSchema>
-): Promise<ExamDetail> {
+): Promise<{ exam: ExamDetail; isNew: boolean }> {
   const db = await ensureDb();
   const now = new Date().toISOString();
   const dateStr = input.date || now.slice(0, 10);
@@ -418,13 +423,25 @@ export async function upsertExam(
     input.storageKey || `${input.slug.replace(/-/g, "_")}_mobile_exam_v1`;
 
   const [existing] = await db
-    .select({ createdAt: exams.createdAt, archivedAt: exams.archivedAt })
+    .select({
+      createdAt: exams.createdAt,
+      archivedAt: exams.archivedAt,
+      expiresAt: exams.expiresAt,
+    })
     .from(exams)
     .where(eq(exams.slug, input.slug))
     .limit(1);
 
+  const isNew = !existing;
+  const resolvedExpiresAt =
+    input.expiresAt !== undefined
+      ? input.expiresAt
+      : existing
+        ? (existing.expiresAt ?? null)
+        : getDefaultExpiresAt(7);
+
   const shouldArchiveNow =
-    Boolean(input.archivedAt) || isExamExpired(input.expiresAt);
+    Boolean(input.archivedAt) || isExamExpired(resolvedExpiresAt);
 
   const examValues = {
     slug: input.slug,
@@ -455,7 +472,7 @@ export async function upsertExam(
     examPdfUrl: shouldArchiveNow ? "" : (input.examPdfUrl ?? ""),
     solutionsPdfUrl: shouldArchiveNow ? "" : (input.solutionsPdfUrl ?? ""),
     date: dateStr,
-    expiresAt: input.expiresAt ?? null,
+    expiresAt: resolvedExpiresAt,
     archivedAt: shouldArchiveNow
       ? input.archivedAt || existing?.archivedAt || now
       : null,
@@ -484,7 +501,14 @@ export async function upsertExam(
 
   const result = await getExamBySlug(input.slug);
   if (!result) throw new Error("Failed to load exam after upsert");
-  return result;
+  return { exam: result, isNew };
+}
+
+export async function upsertExam(
+  input: z.infer<typeof createExamSchema>
+): Promise<ExamDetail> {
+  const { exam } = await upsertExamWithStatus(input);
+  return exam;
 }
 
 export async function updateExamMeta(

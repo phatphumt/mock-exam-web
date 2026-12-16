@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
-import { listExams, upsertExam } from "@/lib/exam-service";
+import {
+  notifyDiscordExamUpdate,
+  shouldNotifyFromRequest,
+} from "@/lib/discord-webhook";
+import { listExams, upsertExamWithStatus } from "@/lib/exam-service";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { createExamSchema } from "@/lib/validation";
 
@@ -42,10 +46,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const exam = await upsertExam(parsed.data);
+    const { exam, isNew } = await upsertExamWithStatus(parsed.data);
     revalidateExamCaches(exam.slug);
+
+    if (shouldNotifyFromRequest(request) && !exam.isArchived) {
+      after(() =>
+        notifyDiscordExamUpdate({
+          exam,
+          event: isNew ? "created" : "updated",
+        })
+      );
+    }
+
     return NextResponse.json(
-      { ok: true, slug: exam.slug, exam },
+      { ok: true, slug: exam.slug, isNew, exam },
       { status: 201 }
     );
   } catch (err) {

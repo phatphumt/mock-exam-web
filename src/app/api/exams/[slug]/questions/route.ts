@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
+import {
+  notifyDiscordExamUpdate,
+  shouldNotifyFromRequest,
+} from "@/lib/discord-webhook";
 import { addQuestionsToExam, getExamBySlug } from "@/lib/exam-service";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { addQuestionsBodySchema } from "@/lib/validation";
@@ -65,6 +69,19 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Exam not found" }, { status: 404 });
     }
     revalidateExamCaches(slug);
+
+    if (shouldNotifyFromRequest(request)) {
+      const updatedExam = await getExamBySlug(slug);
+      if (updatedExam && !updatedExam.isArchived) {
+        after(() =>
+          notifyDiscordExamUpdate({
+            exam: updatedExam,
+            event: "questions_added",
+            note: `${created.length} new question${created.length === 1 ? "" : "s"} added.`,
+          })
+        );
+      }
+    }
 
     return NextResponse.json(
       { ok: true, added: created.length, questions: created },
