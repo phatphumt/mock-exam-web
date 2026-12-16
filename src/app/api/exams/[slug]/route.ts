@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
-import { deleteExam, getExamBySlug, updateExamMeta } from "@/lib/exam-service";
+import {
+  deleteExam,
+  getExamBySlug,
+  getExamMetaBySlug,
+  updateExamMeta,
+} from "@/lib/exam-service";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { updateExamSchema } from "@/lib/validation";
 
@@ -9,9 +14,17 @@ export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
-export async function GET(_request: Request, context: RouteContext) {
+export async function GET(request: Request, context: RouteContext) {
   try {
     const { slug } = await context.params;
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("metaOnly") === "1") {
+      const meta = await getExamMetaBySlug(slug);
+      if (!meta) {
+        return NextResponse.json({ error: "Exam not found" }, { status: 404 });
+      }
+      return NextResponse.json({ exam: meta });
+    }
     const exam = await getExamBySlug(slug);
     if (!exam) {
       return NextResponse.json({ error: "Exam not found" }, { status: 404 });

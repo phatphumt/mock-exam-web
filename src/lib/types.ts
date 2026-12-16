@@ -73,6 +73,9 @@ export interface ExamSummary {
   part2Count: number;
   storageKey: string;
   date: string;
+  expiresAt?: string | null;
+  archivedAt?: string | null;
+  isArchived: boolean;
   tags: string[];
   examPdfUrl: string;
   solutionsPdfUrl: string;

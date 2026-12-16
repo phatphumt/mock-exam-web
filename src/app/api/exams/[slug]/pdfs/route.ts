@@ -46,6 +46,12 @@ export async function POST(request: Request, context: RouteContext) {
     if (!exam) {
       return NextResponse.json({ error: "Exam not found" }, { status: 404 });
     }
+    if (exam.isArchived) {
+      return NextResponse.json(
+        { error: "Cannot upload PDFs to an archived exam (archived exams are live-web only)" },
+        { status: 409 }
+      );
+    }
 
     const formData = await request.formData();
     const examPdf = formData.get("exam");

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
-import { ensureDb, getDb, isMissingTableError } from "./db";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { ensureDb, getDb, isSchemaMismatchError } from "./db";
 import { exams, questions, type ExamRow, type QuestionRow } from "./db/schema";
+import { permanentlyDeletePdfUrl } from "./pdf-cleanup";
+import { revalidateExamCaches } from "./revalidate";
 import type {
   ExamDetail,
   ExamLang,
@@ -70,11 +72,30 @@ function rowToPart2(row: QuestionRow): Part2Problem {
   };
 }
 
+function parseExpiryTime(expiresAt: string | null | undefined): number | null {
+  if (!expiresAt?.trim()) return null;
+  const raw = expiresAt.trim();
+  // Date-only strings like "2026-12-31" expire at end of that day UTC+7 (or ISO end-of-day)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const t = Date.parse(`${raw}T23:59:59+07:00`);
+    return Number.isNaN(t) ? null : t;
+  }
+  const t = Date.parse(raw);
+  return Number.isNaN(t) ? null : t;
+}
+
+export function isExamExpired(expiresAt: string | null | undefined): boolean {
+  const ts = parseExpiryTime(expiresAt);
+  if (ts === null) return false;
+  return Date.now() >= ts;
+}
+
 function rowToExamSummary(
   row: ExamRow,
   part1Count: number,
   part2Count: number
 ): ExamSummary {
+  const isArchived = Boolean(row.archivedAt) || isExamExpired(row.expiresAt);
   return {
     slug: row.slug,
     title: row.title,
@@ -91,10 +112,60 @@ function rowToExamSummary(
     part2Count,
     storageKey: row.storageKey,
     date: row.date,
+    expiresAt: row.expiresAt ?? null,
+    archivedAt: row.archivedAt ?? null,
+    isArchived,
     tags: safeParseJson<string[]>(row.tagsJson, []),
-    examPdfUrl: row.examPdfUrl,
-    solutionsPdfUrl: row.solutionsPdfUrl,
+    // Archived exams are live-web only; never expose PDF URLs
+    examPdfUrl: isArchived ? "" : row.examPdfUrl,
+    solutionsPdfUrl: isArchived ? "" : row.solutionsPdfUrl,
   };
+}
+
+export async function archiveExam(slug: string): Promise<ExamDetail | null> {
+  const db = await ensureDb();
+  const [existing] = await db
+    .select()
+    .from(exams)
+    .where(eq(exams.slug, slug))
+    .limit(1);
+  if (!existing) return null;
+
+  await Promise.all([
+    permanentlyDeletePdfUrl(existing.examPdfUrl),
+    permanentlyDeletePdfUrl(existing.solutionsPdfUrl),
+  ]);
+
+  const now = new Date().toISOString();
+  await db
+    .update(exams)
+    .set({
+      archivedAt: existing.archivedAt || now,
+      examPdfUrl: "",
+      solutionsPdfUrl: "",
+      updatedAt: now,
+    })
+    .where(eq(exams.slug, slug));
+
+  revalidateExamCaches(slug);
+  return getExamBySlug(slug);
+}
+
+export async function archiveExpiredExams(): Promise<string[]> {
+  const db = await ensureDb();
+  const candidates = await db
+    .select()
+    .from(exams)
+    .where(and(isNotNull(exams.expiresAt), isNull(exams.archivedAt)));
+
+  const archivedSlugs: string[] = [];
+  for (const row of candidates) {
+    if (isExamExpired(row.expiresAt)) {
+      await archiveExam(row.slug);
+      archivedSlugs.push(row.slug);
+    }
+  }
+  return archivedSlugs;
 }
 
 async function runListExamsQuery() {
@@ -114,13 +185,25 @@ async function runListExamsQuery() {
 export async function listExams(filters?: {
   subject?: string;
   q?: string;
+  status?: "active" | "archived" | "all";
 }): Promise<ExamSummary[]> {
   let rows;
   try {
     rows = await runListExamsQuery();
   } catch (err) {
-    if (!isMissingTableError(err)) throw err;
+    if (!isSchemaMismatchError(err)) throw err;
     await ensureDb();
+    rows = await runListExamsQuery();
+  }
+
+  // Lazily enforce permanent PDF deletion for any newly expired exam
+  const newlyExpired = rows.filter(
+    (r) => !r.exam.archivedAt && isExamExpired(r.exam.expiresAt)
+  );
+  if (newlyExpired.length > 0) {
+    for (const r of newlyExpired) {
+      await archiveExam(r.exam.slug);
+    }
     rows = await runListExamsQuery();
   }
 
@@ -131,6 +214,12 @@ export async function listExams(filters?: {
       Number(row.part2Count) || 0
     )
   );
+
+  if (filters?.status === "active") {
+    summaries = summaries.filter((e) => !e.isArchived);
+  } else if (filters?.status === "archived") {
+    summaries = summaries.filter((e) => e.isArchived);
+  }
 
   if (filters?.subject && filters.subject !== "All") {
     const target = filters.subject.toLowerCase();
@@ -176,12 +265,21 @@ export async function getExamBySlug(slug: string): Promise<ExamDetail | null> {
   try {
     result = await runGetExamQuery(slug);
   } catch (err) {
-    if (!isMissingTableError(err)) throw err;
+    if (!isSchemaMismatchError(err)) throw err;
     await ensureDb();
     result = await runGetExamQuery(slug);
   }
-  const { row, qRows } = result;
+  let { row, qRows } = result;
   if (!row) return null;
+
+  // Lazily enforce permanent PDF deletion if newly expired
+  if (!row.archivedAt && isExamExpired(row.expiresAt)) {
+    await archiveExam(row.slug);
+    const refreshed = await runGetExamQuery(slug);
+    if (!refreshed.row) return null;
+    row = refreshed.row;
+    qRows = refreshed.qRows;
+  }
 
   const part1: Part1Question[] = [];
   const part2: Part2Problem[] = [];
@@ -292,6 +390,24 @@ async function insertQuestionRowsInChunks(
   }
 }
 
+export async function getExamMetaBySlug(slug: string): Promise<ExamSummary | null> {
+  let row: ExamRow | undefined;
+  try {
+    [row] = await getDb().select().from(exams).where(eq(exams.slug, slug)).limit(1);
+  } catch (err) {
+    if (!isSchemaMismatchError(err)) throw err;
+    await ensureDb();
+    [row] = await getDb().select().from(exams).where(eq(exams.slug, slug)).limit(1);
+  }
+  if (!row) return null;
+  if (!row.archivedAt && isExamExpired(row.expiresAt)) {
+    await archiveExam(row.slug);
+    [row] = await getDb().select().from(exams).where(eq(exams.slug, slug)).limit(1);
+    if (!row) return null;
+  }
+  return rowToExamSummary(row, 0, 0);
+}
+
 export async function upsertExam(
   input: z.infer<typeof createExamSchema>
 ): Promise<ExamDetail> {
@@ -302,10 +418,13 @@ export async function upsertExam(
     input.storageKey || `${input.slug.replace(/-/g, "_")}_mobile_exam_v1`;
 
   const [existing] = await db
-    .select({ createdAt: exams.createdAt })
+    .select({ createdAt: exams.createdAt, archivedAt: exams.archivedAt })
     .from(exams)
     .where(eq(exams.slug, input.slug))
     .limit(1);
+
+  const shouldArchiveNow =
+    Boolean(input.archivedAt) || isExamExpired(input.expiresAt);
 
   const examValues = {
     slug: input.slug,
@@ -333,9 +452,13 @@ export async function upsertExam(
     diagramsJson: JSON.stringify(input.diagrams ?? {}),
     tagsJson: JSON.stringify(input.tags ?? []),
     storageKey,
-    examPdfUrl: input.examPdfUrl ?? "",
-    solutionsPdfUrl: input.solutionsPdfUrl ?? "",
+    examPdfUrl: shouldArchiveNow ? "" : (input.examPdfUrl ?? ""),
+    solutionsPdfUrl: shouldArchiveNow ? "" : (input.solutionsPdfUrl ?? ""),
     date: dateStr,
+    expiresAt: input.expiresAt ?? null,
+    archivedAt: shouldArchiveNow
+      ? input.archivedAt || existing?.archivedAt || now
+      : null,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
@@ -418,19 +541,39 @@ export async function updateExamMeta(
   if (patch.examPdfUrl !== undefined) updates.examPdfUrl = patch.examPdfUrl;
   if (patch.solutionsPdfUrl !== undefined) updates.solutionsPdfUrl = patch.solutionsPdfUrl;
   if (patch.date !== undefined) updates.date = patch.date;
+  if (patch.expiresAt !== undefined) updates.expiresAt = patch.expiresAt;
+  if (patch.archivedAt !== undefined) updates.archivedAt = patch.archivedAt;
 
   await db.update(exams).set(updates).where(eq(exams.slug, slug));
+
+  // If the new expiresAt is already past or archivedAt was set, permanently delete PDFs
+  const nextExpiresAt =
+    patch.expiresAt !== undefined ? patch.expiresAt : existing.expiresAt;
+  const nextArchivedAt =
+    patch.archivedAt !== undefined ? patch.archivedAt : existing.archivedAt;
+  if (nextArchivedAt || isExamExpired(nextExpiresAt)) {
+    return archiveExam(slug);
+  }
+
   return getExamBySlug(slug);
 }
 
 export async function deleteExam(slug: string): Promise<boolean> {
   const db = await ensureDb();
   const [existing] = await db
-    .select({ slug: exams.slug })
+    .select({
+      slug: exams.slug,
+      examPdfUrl: exams.examPdfUrl,
+      solutionsPdfUrl: exams.solutionsPdfUrl,
+    })
     .from(exams)
     .where(eq(exams.slug, slug))
     .limit(1);
   if (!existing) return false;
+  await Promise.all([
+    permanentlyDeletePdfUrl(existing.examPdfUrl),
+    permanentlyDeletePdfUrl(existing.solutionsPdfUrl),
+  ]);
   await db.delete(questions).where(eq(questions.examSlug, slug));
   await db.delete(exams).where(eq(exams.slug, slug));
   return true;

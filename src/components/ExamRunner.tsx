@@ -2,7 +2,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
 import {
+  Archive,
   ArrowLeft,
   BookOpen,
   Check,
@@ -30,6 +32,15 @@ import {
   type AnswerMap,
 } from "@/lib/grading";
 import { RichContent } from "./RichContent";
+import {
+  AnimatedAccordion,
+  AnimatedNumber,
+  AnimatedScoreRing,
+  CelebrationBurst,
+  EASE_OUT,
+  SPRING_EXPRESSIVE,
+  SPRING_SNAPPY,
+} from "./MotionPrimitives";
 
 interface ExamRunnerProps {
   exam: ExamDetail;
@@ -41,7 +52,8 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
   const isEn = exam.lang === "en";
   const isDecimal = useMemo(() => isDecimalScaleExam(exam), [exam]);
   const iboTable = useMemo(() => getIboTable(exam), [exam]);
-  const hasPdfs = Boolean(exam.examPdfUrl || exam.solutionsPdfUrl);
+  const hasPdfs =
+    !exam.isArchived && Boolean(exam.examPdfUrl || exam.solutionsPdfUrl);
 
   const UI = useMemo(
     () =>
@@ -83,6 +95,8 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
             next: "Next",
             jumpGrid: "Question map",
             of: "of",
+            archivedBanner:
+              "Archived mock · Live web version only (PDF files were permanently deleted)",
           }
         : {
             back: "คลังข้อสอบ",
@@ -121,6 +135,8 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
             next: "ถัดไป",
             jumpGrid: "สารบัญข้อ",
             of: "จาก",
+            archivedBanner:
+              "ข้อสอบในคลังเก็บ · ทำบนเว็บเท่านั้น (ไฟล์ PDF ถูกลบถาวรแล้ว)",
           },
     [isEn]
   );
@@ -128,6 +144,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
   const [answers, setAnswers] = useState<AnswerMap>({});
   const [hydrated, setHydrated] = useState(false);
   const [graded, setGraded] = useState(false);
+  const [gradeCount, setGradeCount] = useState(0);
   const [openSolutions, setOpenSolutions] = useState<Record<string, boolean>>({});
   const [allSolutionsOpen, setAllSolutionsOpen] = useState(false);
 
@@ -221,8 +238,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
     return exam.questions.slice(start, start + pageSize);
   }, [exam.questions, pageSize, currentPage]);
 
-  const rangeStart =
-    pageSize <= 0 ? 1 : (currentPage - 1) * pageSize + 1;
+  const rangeStart = pageSize <= 0 ? 1 : (currentPage - 1) * pageSize + 1;
   const rangeEnd =
     pageSize <= 0
       ? exam.questions.length
@@ -276,6 +292,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
   const handleGrade = useCallback(
     (scrollTop: boolean) => {
       setGraded(true);
+      setGradeCount((c) => c + 1);
       if (scrollTop && !isSplitView) {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -318,7 +335,12 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
   }, [UI.confirmReset, exam.storageKey]);
 
   const progressRatio =
-    summary.totalItems > 0 ? Math.min(1, summary.doneItems / summary.totalItems) : 0;
+    summary.totalItems > 0
+      ? Math.min(1, summary.doneItems / summary.totalItems)
+      : 0;
+  const scoreRatio =
+    summary.maxTotal > 0 ? summary.earnedTotal / summary.maxTotal : 0;
+  const isHighScore = scoreRatio >= 0.75;
 
   const renderDiagram = (item: { svg?: string; diagram?: string }) => {
     const svg = item.svg || (item.diagram ? exam.diagrams[item.diagram] : "");
@@ -347,9 +369,12 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/"
-              className="inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm text-[var(--secondary)] no-underline transition-colors duration-150 hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+              className="group inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-sm text-[var(--secondary)] no-underline transition-colors duration-150 hover:bg-[var(--surface)] hover:text-[var(--ink)]"
             >
-              <ArrowLeft className="h-4 w-4 text-[var(--muted)]" strokeWidth={1.5} />
+              <ArrowLeft
+                className="h-4 w-4 text-[var(--muted)] transition-transform duration-150 group-hover:-translate-x-0.5"
+                strokeWidth={1.5}
+              />
               <span>{UI.back}</span>
             </Link>
             {isSplitView && (
@@ -399,8 +424,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
             )}
 
             {hasPdfs && (
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.96 }}
+                transition={SPRING_SNAPPY}
                 onClick={() => setIsSplitView((v) => !v)}
                 className="hidden h-8 cursor-pointer items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] lg:inline-flex"
               >
@@ -410,10 +437,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                   <Columns2 className="h-4 w-4" strokeWidth={1.5} />
                 )}
                 <span>{isSplitView ? UI.toFullMode : UI.toSplitMode}</span>
-              </button>
+              </motion.button>
             )}
 
-            {!isSplitView && exam.examPdfUrl && (
+            {!isSplitView && hasPdfs && exam.examPdfUrl && (
               <a
                 href={exam.examPdfUrl}
                 target="_blank"
@@ -424,7 +451,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                 <span className="hidden sm:inline">{UI.examPdf}</span>
               </a>
             )}
-            {!isSplitView && exam.solutionsPdfUrl && (
+            {!isSplitView && hasPdfs && exam.solutionsPdfUrl && (
               <a
                 href={exam.solutionsPdfUrl}
                 target="_blank"
@@ -524,31 +551,44 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         : UI.omrInProgress}
                   </div>
                   <div className="font-mono-tabular text-lg font-medium text-[var(--ink)]">
-                    {graded
-                      ? `${formatPts(summary.earnedTotal, isDecimal)} / ${formatPts(summary.maxTotal, isDecimal)}`
-                      : `-- / ${formatPts(summary.maxTotal, isDecimal)}`}
+                    {graded ? (
+                      <>
+                        <AnimatedNumber
+                          key={gradeCount}
+                          value={summary.earnedTotal}
+                          isDecimal={isDecimal}
+                        />{" "}
+                        / {formatPts(summary.maxTotal, isDecimal)}
+                      </>
+                    ) : (
+                      `-- / ${formatPts(summary.maxTotal, isDecimal)}`
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.92 }}
+                    transition={SPRING_SNAPPY}
                     onClick={handleReset}
                     aria-label={UI.reset}
                     title={UI.reset}
                     className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border)] bg-[var(--paper)] text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
                   >
                     <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.96 }}
+                    transition={SPRING_SNAPPY}
                     onClick={() =>
                       graded ? handleHideResults() : handleGrade(false)
                     }
-                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[var(--ink)] px-3 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[var(--accent)] active:scale-[0.985]"
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-[var(--ink)] px-3 text-xs font-medium text-white transition-colors duration-150 hover:bg-[var(--accent)]"
                   >
                     <Check className="h-4 w-4" strokeWidth={1.5} />
                     <span>{graded ? UI.hideResults : UI.check}</span>
-                  </button>
+                  </motion.button>
                 </div>
               </div>
               {exam.mode === "mtf" && (
@@ -614,9 +654,11 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                               </div>
                               <div className="flex gap-1">
                                 {(["T", "F"] as const).map((opt) => (
-                                  <button
+                                  <motion.button
                                     key={opt}
                                     type="button"
+                                    whileTap={{ scale: 0.9 }}
+                                    transition={SPRING_SNAPPY}
                                     onClick={() => toggleMtf(q.num, s.label, opt)}
                                     className={`font-mono-tabular flex-1 cursor-pointer rounded border py-0.5 text-[11px] font-medium transition-colors duration-150 ${
                                       chosen === opt
@@ -625,7 +667,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                                     }`}
                                   >
                                     {opt}
-                                  </button>
+                                  </motion.button>
                                 ))}
                               </div>
                               {graded && (
@@ -690,14 +732,16 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                                 "border-[var(--accent)] bg-[var(--accent)] text-white";
                             }
                             return (
-                              <button
+                              <motion.button
                                 key={String(val)}
                                 type="button"
+                                whileTap={{ scale: 0.92 }}
+                                transition={SPRING_SNAPPY}
                                 onClick={() => toggleMcq(q.num, val)}
                                 className={`font-mono-tabular h-8 min-w-[36px] flex-1 cursor-pointer rounded-md border text-xs font-medium transition-colors duration-150 ${cls}`}
                               >
                                 {val}
-                              </button>
+                              </motion.button>
                             );
                           })}
                         </div>
@@ -731,7 +775,11 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                                   key={f.id}
                                   className="flex flex-wrap items-center gap-2 text-xs"
                                 >
-                                  <RichContent html={f.label} inline className="font-medium text-[var(--secondary)]" />
+                                  <RichContent
+                                    html={f.label}
+                                    inline
+                                    className="font-medium text-[var(--secondary)]"
+                                  />
                                   <input
                                     type="text"
                                     value={String(answers[f.id] ?? "")}
@@ -774,7 +822,19 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
         <>
           <main className="mx-auto max-w-[768px] px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
             {/* Exam Header Sheet */}
-            <section className="mb-6 rounded-xl border border-[var(--hairline)] bg-[var(--paper)] p-6 shadow-[var(--shadow-sm)]">
+            <motion.section
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.32, ease: EASE_OUT }}
+              className="mb-6 rounded-xl border border-[var(--hairline)] bg-[var(--paper)] p-6 shadow-[var(--shadow-sm)]"
+            >
+              {exam.isArchived && (
+                <div className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-xs font-medium text-[var(--secondary)]">
+                  <Archive className="h-4 w-4 shrink-0 text-[var(--muted)]" strokeWidth={1.5} />
+                  <span>{UI.archivedBanner}</span>
+                </div>
+              )}
+
               <h1 className="m-0 mb-2 text-2xl font-medium leading-snug tracking-[-0.015em] text-[var(--ink)]">
                 {exam.title}
               </h1>
@@ -798,58 +858,81 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                   className="border-t border-[var(--hairline)] pt-3 text-sm text-[var(--secondary)]"
                 />
               )}
-            </section>
+            </motion.section>
 
-            {/* Score Banner (revealed after grading) */}
-            {graded && (
-              <section className="mb-6 rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
-                    <div className="text-xs font-medium text-[var(--accent)]">
-                      {UI.scoreLabel}
+            {/* Animated Score Banner (revealed after grading) */}
+            <AnimatePresence>
+              {graded && (
+                <motion.section
+                  key={`score-${gradeCount}`}
+                  initial={{ opacity: 0, y: -12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                  transition={SPRING_EXPRESSIVE}
+                  className="relative mb-6 overflow-visible rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-soft)] p-6"
+                >
+                  <CelebrationBurst active={isHighScore} />
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex items-center gap-4">
+                      <AnimatedScoreRing
+                        ratio={scoreRatio}
+                        isHigh={isHighScore}
+                      />
+                      <div>
+                        <div className="text-xs font-medium text-[var(--accent)]">
+                          {UI.scoreLabel}
+                        </div>
+                        <div className="font-mono-tabular text-2xl font-medium text-[var(--ink)]">
+                          <AnimatedNumber
+                            value={summary.earnedTotal}
+                            isDecimal={isDecimal}
+                          />{" "}
+                          / {formatPts(summary.maxTotal, isDecimal)}
+                        </div>
+                        <div className="mt-0.5 text-sm text-[var(--secondary)]">
+                          {exam.mode === "mtf"
+                            ? isEn
+                              ? `${summary.correctStmtsTotal} / ${summary.totalStmts} statements correct (${summary.fullQCount} / ${exam.questions.length} full-score questions)`
+                              : `ถูก ${summary.correctStmtsTotal} / ${summary.totalStmts} ข้อย่อย (ได้คะแนนเต็ม ${summary.fullQCount} / ${exam.questions.length} ข้อ)`
+                            : isEn
+                              ? `${summary.fullQCount} / ${exam.questions.length} correct`
+                              : `ถูก ${summary.fullQCount} / ${exam.questions.length} ข้อ`}
+                        </div>
+                      </div>
                     </div>
-                    <div className="font-mono-tabular text-2xl font-medium text-[var(--ink)]">
-                      {formatPts(summary.earnedTotal, isDecimal)} /{" "}
-                      {formatPts(summary.maxTotal, isDecimal)}
-                    </div>
-                    <div className="mt-1 text-sm text-[var(--secondary)]">
-                      {exam.mode === "mtf"
-                        ? isEn
-                          ? `${summary.correctStmtsTotal} / ${summary.totalStmts} statements correct (${summary.fullQCount} / ${exam.questions.length} full-score questions)`
-                          : `ถูก ${summary.correctStmtsTotal} / ${summary.totalStmts} ข้อย่อย (ได้คะแนนเต็ม ${summary.fullQCount} / ${exam.questions.length} ข้อ)`
-                        : isEn
-                          ? `${summary.fullQCount} / ${exam.questions.length} correct`
-                          : `ถูก ${summary.fullQCount} / ${exam.questions.length} ข้อ`}
+                    <div className="flex flex-wrap gap-2">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING_SNAPPY}
+                        onClick={handleToggleAllSolutions}
+                        className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--accent)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-white"
+                      >
+                        {allSolutionsOpen ? (
+                          <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                        ) : (
+                          <Eye className="h-4 w-4" strokeWidth={1.5} />
+                        )}
+                        <span>
+                          {allSolutionsOpen ? UI.hideAllSol : UI.showAllSol}
+                        </span>
+                      </motion.button>
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        transition={SPRING_SNAPPY}
+                        onClick={handleHideResults}
+                        className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+                      >
+                        {UI.hideResults}
+                      </motion.button>
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={handleToggleAllSolutions}
-                      className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--accent)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--accent)] transition-colors duration-150 hover:bg-[var(--accent)] hover:text-white"
-                    >
-                      {allSolutionsOpen ? (
-                        <EyeOff className="h-4 w-4" strokeWidth={1.5} />
-                      ) : (
-                        <Eye className="h-4 w-4" strokeWidth={1.5} />
-                      )}
-                      <span>
-                        {allSolutionsOpen ? UI.hideAllSol : UI.showAllSol}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleHideResults}
-                      className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
-                    >
-                      {UI.hideResults}
-                    </button>
-                  </div>
-                </div>
-              </section>
-            )}
+                </motion.section>
+              )}
+            </AnimatePresence>
 
-            {/* Pagination Strip + Collapsible Question Jump Grid (for exams > 40 Qs) */}
+            {/* Pagination Strip + Collapsible Question Jump Grid */}
             {usePagination && (
               <section className="mb-6 overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--paper)] shadow-[var(--shadow-sm)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
@@ -858,8 +941,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                       {rangeStart}–{rangeEnd} {UI.of} {exam.questions.length}
                     </span>
                     <div className="ml-1 inline-flex items-center gap-1">
-                      <button
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.92 }}
+                        transition={SPRING_SNAPPY}
                         aria-label={UI.prev}
                         disabled={currentPage <= 1 || pageSize <= 0}
                         onClick={() => {
@@ -869,9 +954,11 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border)] bg-[var(--paper)] text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />
-                      </button>
-                      <button
+                      </motion.button>
+                      <motion.button
                         type="button"
+                        whileTap={{ scale: 0.92 }}
+                        transition={SPRING_SNAPPY}
                         aria-label={UI.next}
                         disabled={currentPage >= totalPages || pageSize <= 0}
                         onClick={() => {
@@ -881,13 +968,15 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-[var(--border)] bg-[var(--paper)] text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
-                      </button>
+                      </motion.button>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRING_SNAPPY}
                       onClick={() => setJumpGridOpen((v) => !v)}
                       className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors duration-150 ${
                         jumpGridOpen
@@ -897,35 +986,47 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                     >
                       <Grid2x2 className="h-4 w-4" strokeWidth={1.5} />
                       <span>{UI.jumpGrid}</span>
-                    </button>
+                    </motion.button>
 
                     <div
                       role="group"
                       aria-label="Questions per page"
                       className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface)] p-1"
                     >
-                      {[25, 50, 0].map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => {
-                            setPageSize(sz);
-                            setCurrentPage(1);
-                          }}
-                          className={`font-mono-tabular h-6 cursor-pointer rounded px-2 text-xs font-medium transition-[background-color,color] duration-150 ${
-                            pageSize === sz
-                              ? "bg-[var(--paper)] text-[var(--ink)] shadow-[var(--shadow-sm)]"
-                              : "text-[var(--secondary)] hover:text-[var(--ink)]"
-                          }`}
-                        >
-                          {sz === 0 ? UI.allPages : sz}
-                        </button>
-                      ))}
+                      {[25, 50, 0].map((sz) => {
+                        const active = pageSize === sz;
+                        return (
+                          <button
+                            key={sz}
+                            type="button"
+                            onClick={() => {
+                              setPageSize(sz);
+                              setCurrentPage(1);
+                            }}
+                            className={`font-mono-tabular relative h-6 cursor-pointer rounded px-2 text-xs font-medium transition-colors duration-150 ${
+                              active
+                                ? "text-[var(--ink)]"
+                                : "text-[var(--secondary)] hover:text-[var(--ink)]"
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="pagesize-indicator"
+                                transition={SPRING_SNAPPY}
+                                className="absolute inset-0 rounded bg-[var(--paper)] shadow-[var(--shadow-sm)]"
+                              />
+                            )}
+                            <span className="relative z-10">
+                              {sz === 0 ? UI.allPages : sz}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
 
-                {jumpGridOpen && (
+                <AnimatedAccordion open={jumpGridOpen}>
                   <div className="border-t border-[var(--hairline)] bg-[var(--surface-subtle)] p-4">
                     <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-12">
                       {exam.questions.map((q, idx) => {
@@ -934,8 +1035,8 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
 
                         if (exam.mode === "mtf") {
                           const stmts = q.stmts || [];
-                          const answeredCount = stmts.filter(
-                            (s) => Boolean(answers[`${q.num}_${s.label}`])
+                          const answeredCount = stmts.filter((s) =>
+                            Boolean(answers[`${q.num}_${s.label}`])
                           ).length;
                           if (graded) {
                             const okCount = stmts.filter(
@@ -952,7 +1053,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                               cellCls =
                                 "border-[var(--err-border)] bg-[var(--err-bg)] text-[var(--err)]";
                             }
-                          } else if (answeredCount === stmts.length && stmts.length > 0) {
+                          } else if (
+                            answeredCount === stmts.length &&
+                            stmts.length > 0
+                          ) {
                             cellCls =
                               "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]";
                           } else if (answeredCount > 0) {
@@ -966,26 +1070,31 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                               String(picked) === String(q.answer)
                                 ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
                                 : "border-[var(--err-border)] bg-[var(--err-bg)] text-[var(--err)]";
-                          } else if (picked !== undefined && String(picked) !== "") {
+                          } else if (
+                            picked !== undefined &&
+                            String(picked) !== ""
+                          ) {
                             cellCls =
                               "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]";
                           }
                         }
 
                         return (
-                          <button
+                          <motion.button
                             key={q.id}
                             type="button"
+                            whileTap={{ scale: 0.9 }}
+                            transition={SPRING_SNAPPY}
                             onClick={() => jumpToQuestion(idx, q.num)}
                             className={`font-mono-tabular h-8 cursor-pointer rounded border text-xs font-medium transition-colors duration-150 ${cellCls}`}
                           >
                             {q.num}
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
                   </div>
-                )}
+                </AnimatedAccordion>
               </section>
             )}
 
@@ -1001,32 +1110,42 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
               </div>
             )}
 
-            {/* Part 1 Questions */}
-            <div className="space-y-4">
-              {visiblePart1.map((q) => (
-                <Part1Card
-                  key={q.id}
-                  exam={exam}
-                  q={q}
-                  answers={answers}
-                  graded={graded}
-                  isEn={isEn}
-                  isDecimal={isDecimal}
-                  iboTable={iboTable}
-                  UI={UI}
-                  solOpen={Boolean(openSolutions[`p1_${q.num}`])}
-                  onToggleSol={() =>
-                    setOpenSolutions((prev) => ({
-                      ...prev,
-                      [`p1_${q.num}`]: !prev[`p1_${q.num}`],
-                    }))
-                  }
-                  onToggleMcq={toggleMcq}
-                  onToggleMtf={toggleMtf}
-                  renderDiagram={renderDiagram}
-                />
-              ))}
-            </div>
+            {/* Part 1 Questions (staggered entrance per page) */}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`page-${currentPage}-${pageSize}`}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.22, ease: EASE_OUT }}
+                className="space-y-4"
+              >
+                {visiblePart1.map((q, idx) => (
+                  <Part1Card
+                    key={q.id}
+                    index={idx}
+                    exam={exam}
+                    q={q}
+                    answers={answers}
+                    graded={graded}
+                    isEn={isEn}
+                    isDecimal={isDecimal}
+                    iboTable={iboTable}
+                    UI={UI}
+                    solOpen={Boolean(openSolutions[`p1_${q.num}`])}
+                    onToggleSol={() =>
+                      setOpenSolutions((prev) => ({
+                        ...prev,
+                        [`p1_${q.num}`]: !prev[`p1_${q.num}`],
+                      }))
+                    }
+                    onToggleMcq={toggleMcq}
+                    onToggleMtf={toggleMtf}
+                    renderDiagram={renderDiagram}
+                  />
+                ))}
+              </motion.div>
+            </AnimatePresence>
 
             {/* Part 2 Section */}
             {exam.mode === "mixed" && exam.part2.length > 0 && (
@@ -1040,9 +1159,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                   </span>
                 </div>
                 <div className="space-y-4">
-                  {exam.part2.map((p) => (
+                  {exam.part2.map((p, idx) => (
                     <Part2Card
                       key={p.id}
+                      index={idx}
                       p={p}
                       answers={answers}
                       graded={graded}
@@ -1067,9 +1187,10 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
           {/* Sticky Bottom Progress & Check Bar */}
           <footer className="fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--hairline)] bg-[var(--paper)]/95 backdrop-blur-sm">
             <div className="h-1 w-full bg-[var(--surface)]">
-              <div
-                className="h-full origin-left bg-[var(--accent)] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
-                style={{ transform: `scaleX(${progressRatio})` }}
+              <motion.div
+                className="h-full origin-left bg-[var(--accent)]"
+                animate={{ scaleX: progressRatio }}
+                transition={SPRING_SNAPPY}
               />
             </div>
             <div className="mx-auto flex h-14 max-w-[768px] items-center justify-between gap-4 px-4 sm:px-6">
@@ -1086,22 +1207,27 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
                   onClick={handleReset}
                   className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)] sm:text-sm"
                 >
                   <RotateCcw className="h-4 w-4 text-[var(--muted)]" strokeWidth={1.5} />
                   <span>{UI.reset}</span>
-                </button>
-                <button
+                </motion.button>
+                <motion.button
                   type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.96 }}
+                  transition={SPRING_SNAPPY}
                   onClick={() => handleGrade(true)}
-                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-[var(--ink)] px-4 text-xs font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[var(--accent)] active:scale-[0.985] sm:text-sm"
+                  className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-[var(--ink)] px-4 text-xs font-medium text-white transition-colors duration-150 hover:bg-[var(--accent)] sm:text-sm"
                 >
                   <Check className="h-4 w-4" strokeWidth={1.5} />
                   <span>{UI.check}</span>
-                </button>
+                </motion.button>
               </div>
             </div>
           </footer>
@@ -1112,6 +1238,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
 }
 
 const Part1Card = React.memo(function Part1Card({
+  index,
   exam,
   q,
   answers,
@@ -1126,6 +1253,7 @@ const Part1Card = React.memo(function Part1Card({
   onToggleMtf,
   renderDiagram,
 }: {
+  index: number;
   exam: ExamDetail;
   q: Part1Question;
   answers: AnswerMap;
@@ -1193,17 +1321,30 @@ const Part1Card = React.memo(function Part1Card({
   const pickedMcq = getMcqAnswer(answers, q.num);
 
   return (
-    <section
+    <motion.section
       id={`q-card-${q.num}`}
-      className={`scroll-mt-20 rounded-xl border bg-[var(--paper)] p-5 shadow-[var(--shadow-sm)] sm:p-6 ${cardBorder}`}
+      initial={index < 8 ? { opacity: 0, y: 10 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.28,
+        delay: Math.min(index, 7) * 0.03,
+        ease: EASE_OUT,
+      }}
+      className={`scroll-mt-20 rounded-xl border bg-[var(--paper)] p-5 shadow-[var(--shadow-sm)] transition-colors duration-200 sm:p-6 ${cardBorder}`}
     >
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <span className="font-mono-tabular text-sm font-medium text-[var(--ink)]">
           {paddedNum}
         </span>
-        <span className={`font-mono-tabular text-xs font-medium ${statusColor}`}>
+        <motion.span
+          key={statusText}
+          initial={graded ? { opacity: 0, y: -4 } : false}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: EASE_OUT }}
+          className={`font-mono-tabular text-xs font-medium ${statusColor}`}
+        >
           {statusText}
-        </span>
+        </motion.span>
       </div>
 
       <RichContent html={q.stem} className="mb-4 text-[var(--ink)]" />
@@ -1237,7 +1378,7 @@ const Part1Card = React.memo(function Part1Card({
               return (
                 <div
                   key={s.label}
-                  className={`flex items-start gap-3 p-3 ${
+                  className={`flex items-start gap-3 p-3 transition-colors duration-200 ${
                     !graded
                       ? ""
                       : isOk
@@ -1251,7 +1392,11 @@ const Part1Card = React.memo(function Part1Card({
                   <div className="min-w-0 flex-1">
                     <RichContent html={s.html} />
                     {graded && !isOk && (
-                      <div className="mt-1 text-xs font-medium text-[var(--err)]">
+                      <motion.div
+                        initial={{ opacity: 0, y: -3 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mt-1 text-xs font-medium text-[var(--err)]"
+                      >
                         {UI.keyPrefix}:{" "}
                         {s.key === "T"
                           ? isEn
@@ -1260,24 +1405,34 @@ const Part1Card = React.memo(function Part1Card({
                           : isEn
                             ? "False (F)"
                             : "ผิด (F)"}
-                      </div>
+                      </motion.div>
                     )}
                   </div>
-                  <div className="flex shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--paper)]">
-                    {(["T", "F"] as const).map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        onClick={() => onToggleMtf(q.num, s.label, opt)}
-                        className={`font-mono-tabular h-8 w-9 cursor-pointer text-xs font-medium transition-colors duration-150 ${
-                          chosen === opt
-                            ? "bg-[var(--accent)] text-white"
-                            : "text-[var(--secondary)] hover:bg-[var(--surface-subtle)]"
-                        }`}
-                      >
-                        {opt}
-                      </button>
-                    ))}
+                  <div className="relative flex shrink-0 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--paper)] p-0.5">
+                    {(["T", "F"] as const).map((opt) => {
+                      const active = chosen === opt;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => onToggleMtf(q.num, s.label, opt)}
+                          className={`font-mono-tabular relative h-7 w-9 cursor-pointer rounded text-xs font-medium transition-colors duration-150 ${
+                            active
+                              ? "text-white"
+                              : "text-[var(--secondary)] hover:text-[var(--ink)]"
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId={`tf-thumb-${q.num}-${s.label}`}
+                              transition={SPRING_SNAPPY}
+                              className="absolute inset-0 rounded bg-[var(--accent)]"
+                            />
+                          )}
+                          <span className="relative z-10">{opt}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -1300,23 +1455,27 @@ const Part1Card = React.memo(function Part1Card({
               cls = "border-[var(--accent)] bg-[var(--accent-soft)]";
             }
             return (
-              <button
+              <motion.button
                 key={idx}
                 type="button"
+                whileTap={{ scale: 0.988 }}
+                transition={SPRING_SNAPPY}
                 onClick={() => onToggleMcq(q.num, badgeVal)}
                 className={`flex w-full cursor-pointer items-start gap-3 rounded-lg border px-4 py-3 text-left transition-[background-color,border-color] duration-150 ${cls}`}
               >
-                <span
-                  className={`font-mono-tabular mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-medium ${
+                <motion.span
+                  animate={{ scale: selected ? [1, 1.18, 1] : 1 }}
+                  transition={SPRING_SNAPPY}
+                  className={`font-mono-tabular mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-medium transition-colors duration-150 ${
                     selected
                       ? "bg-[var(--accent)] text-white"
                       : "border border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--secondary)]"
                   }`}
                 >
                   {badgeVal}
-                </span>
+                </motion.span>
                 <RichContent html={txt} inline className="min-w-0 flex-1" />
-              </button>
+              </motion.button>
             );
           })}
         </div>
@@ -1338,7 +1497,7 @@ const Part1Card = React.memo(function Part1Card({
             <span>{solOpen ? UI.hideSol : UI.showSol}</span>
           </button>
 
-          {solOpen && (
+          <AnimatedAccordion open={solOpen}>
             <div className="mt-3 rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] p-4 text-sm">
               {exam.mode === "mtf" ? (
                 <div>
@@ -1386,14 +1545,15 @@ const Part1Card = React.memo(function Part1Card({
                 </div>
               )}
             </div>
-          )}
+          </AnimatedAccordion>
         </div>
       )}
-    </section>
+    </motion.section>
   );
 });
 
 const Part2Card = React.memo(function Part2Card({
+  index,
   p,
   answers,
   graded,
@@ -1404,6 +1564,7 @@ const Part2Card = React.memo(function Part2Card({
   onChangeField,
   renderDiagram,
 }: {
+  index: number;
   p: Part2Problem;
   answers: AnswerMap;
   graded: boolean;
@@ -1427,8 +1588,15 @@ const Part2Card = React.memo(function Part2Card({
   }
 
   return (
-    <section
-      className={`rounded-xl border bg-[var(--paper)] p-5 shadow-[var(--shadow-sm)] sm:p-6 ${cardBorder}`}
+    <motion.section
+      initial={index < 8 ? { opacity: 0, y: 10 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: 0.28,
+        delay: Math.min(index, 7) * 0.03,
+        ease: EASE_OUT,
+      }}
+      className={`rounded-xl border bg-[var(--paper)] p-5 shadow-[var(--shadow-sm)] transition-colors duration-200 sm:p-6 ${cardBorder}`}
     >
       <div className="mb-3 flex items-baseline justify-between gap-4">
         <span className="text-sm font-medium text-[var(--ink)]">{p.title}</span>
@@ -1509,7 +1677,7 @@ const Part2Card = React.memo(function Part2Card({
             )}
             <span>{solOpen ? UI.hideSol : UI.showSol}</span>
           </button>
-          {solOpen && (
+          <AnimatedAccordion open={solOpen}>
             <div className="mt-3 rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] p-4 text-sm">
               <div className="mb-1 text-xs font-medium text-[var(--ink)]">
                 {p.title}
@@ -1519,9 +1687,9 @@ const Part2Card = React.memo(function Part2Card({
                 className="text-[var(--secondary)]"
               />
             </div>
-          )}
+          </AnimatedAccordion>
         </div>
       )}
-    </section>
+    </motion.section>
   );
 });

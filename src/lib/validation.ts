@@ -95,6 +95,8 @@ export const createExamSchema = z.object({
   examPdfUrl: z.string().optional().default(""),
   solutionsPdfUrl: z.string().optional().default(""),
   date: z.string().optional(),
+  expiresAt: z.string().nullable().optional(),
+  archivedAt: z.string().nullable().optional(),
   questions: z.array(part1QuestionInputSchema).optional(),
   part2: z.array(part2ProblemInputSchema).optional(),
 });

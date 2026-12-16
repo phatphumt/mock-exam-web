@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Anuphan, Inter, JetBrains_Mono } from "next/font/google";
+import { MotionProvider } from "@/components/MotionProvider";
 import "./globals.css";
 
 const anuphan = Anuphan({
@@ -39,7 +40,9 @@ export default function RootLayout({
       lang="th"
       className={`${anuphan.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <MotionProvider>{children}</MotionProvider>
+      </body>
     </html>
   );
 }

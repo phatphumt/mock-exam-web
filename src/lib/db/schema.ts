@@ -27,6 +27,8 @@ export const exams = sqliteTable("exams", {
   examPdfUrl: text("exam_pdf_url").notNull().default(""),
   solutionsPdfUrl: text("solutions_pdf_url").notNull().default(""),
   date: text("date").notNull(),
+  expiresAt: text("expires_at"),
+  archivedAt: text("archived_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });

@@ -80,6 +80,8 @@ export async function ensureDb(): Promise<LibSQLDatabase<typeof schema>> {
             exam_pdf_url TEXT NOT NULL DEFAULT '',
             solutions_pdf_url TEXT NOT NULL DEFAULT '',
             date TEXT NOT NULL,
+            expires_at TEXT,
+            archived_at TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL
           );`,
@@ -106,13 +108,27 @@ export async function ensureDb(): Promise<LibSQLDatabase<typeof schema>> {
         ],
         "write"
       )
-      .then(() => undefined);
+      .then(async () => {
+        // Idempotently add expiry/archive columns on existing databases
+        for (const ddl of [
+          "ALTER TABLE exams ADD COLUMN expires_at TEXT;",
+          "ALTER TABLE exams ADD COLUMN archived_at TEXT;",
+        ]) {
+          try {
+            await client.execute(ddl);
+          } catch {
+            // Column already exists
+          }
+        }
+      });
   }
   await initializedPromise;
   return getDb();
 }
 
-export function isMissingTableError(err: unknown): boolean {
+export function isSchemaMismatchError(err: unknown): boolean {
   const msg = String(err instanceof Error ? err.message : err || "").toLowerCase();
-  return msg.includes("no such table");
+  return msg.includes("no such table") || msg.includes("no such column");
 }
+
+export const isMissingTableError = isSchemaMismatchError;

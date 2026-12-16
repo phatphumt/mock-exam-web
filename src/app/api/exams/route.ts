@@ -12,7 +12,12 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const subject = searchParams.get("subject") || undefined;
     const q = searchParams.get("q") || undefined;
-    const exams = await listExams({ subject, q });
+    const rawStatus = searchParams.get("status");
+    const status =
+      rawStatus === "active" || rawStatus === "archived" || rawStatus === "all"
+        ? rawStatus
+        : undefined;
+    const exams = await listExams({ subject, q, status });
     return NextResponse.json({ exams, count: exams.length });
   } catch (err) {
     console.error("GET /api/exams error:", err);

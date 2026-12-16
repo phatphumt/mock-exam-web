@@ -50,6 +50,16 @@ const ENDPOINTS = [
     path: "/api/exams/:slug/pdfs",
     description: "Upload exam.pdf and solutions.pdf via multipart form data",
   },
+  {
+    method: "POST",
+    path: "/api/exams/:slug/archive",
+    description: "Archive an exam immediately and permanently delete its PDFs (live web only)",
+  },
+  {
+    method: "POST",
+    path: "/api/exams/archive-expired",
+    description: "Sweep and archive all exams whose expiresAt date has passed",
+  },
 ];
 
 function CodeSnippet({
@@ -144,6 +154,16 @@ export function ApiDocsView() {
   -F "exam=@exam.pdf" \\
   -F "solutions=@solutions.pdf"`;
 
+  const setExpiryExample = `# Set an expire date (auto-archives & permanently deletes PDFs after this date)
+curl -X PATCH ${origin}/api/exams/matrix-systems \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: YOUR_EXAM_API_KEY" \\
+  -d '{ "expiresAt": "2026-12-31" }'
+
+# Or archive immediately (permanently deletes PDFs, keeps live web exam)
+curl -X POST ${origin}/api/exams/matrix-systems/archive \\
+  -H "x-api-key: YOUR_EXAM_API_KEY"`;
+
   return (
     <main className="lang-en mx-auto max-w-[800px] px-4 py-8 pb-16 sm:px-6 sm:py-12">
       <div className="mb-6">
@@ -230,6 +250,10 @@ export function ApiDocsView() {
         <CodeSnippet
           title="Upload exam and solutions PDFs"
           code={uploadPdfExample}
+        />
+        <CodeSnippet
+          title="Set expire date or archive exam (permanently deletes PDFs)"
+          code={setExpiryExample}
         />
       </section>
     </main>
