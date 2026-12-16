@@ -12,13 +12,18 @@ interface RichContentProps {
 const MATH_REGEX =
   /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$)/g;
 
+function normalizeBareMath(input: string): string {
+  // Convert bare subscript/superscript tokens like X_11, a_{12}, A^-1 outside HTML tags & existing math
+  return input.replace(
+    /(^|[\s(])([A-Za-z](?:_\{?[A-Za-z0-9,]+\}?|\^\{?-?[A-Za-z0-9,]+\}?)+)(?=[\s)=,;:.]|$)/g,
+    "$1$$$2$$"
+  );
+}
+
 function renderMathInHtml(input: string): string {
   if (!input) return "";
-  // Skip KaTeX pass if no math delimiters or if already pre-rendered by KaTeX
-  if (
-    input.includes("katex-html") ||
-    (!input.includes("$") && !input.includes("\\(") && !input.includes("\\["))
-  ) {
+  // Skip KaTeX pass if already pre-rendered by KaTeX
+  if (input.includes("katex-html")) {
     return input;
   }
 
@@ -27,7 +32,18 @@ function renderMathInHtml(input: string): string {
   return parts
     .map((part) => {
       if (!part || part.startsWith("<")) return part;
-      return part.replace(MATH_REGEX, (match) => {
+      const withMath =
+        !part.includes("$") && !part.includes("\\(") && !part.includes("\\[")
+          ? normalizeBareMath(part)
+          : part;
+      if (
+        !withMath.includes("$") &&
+        !withMath.includes("\\(") &&
+        !withMath.includes("\\[")
+      ) {
+        return withMath;
+      }
+      return withMath.replace(MATH_REGEX, (match) => {
         let tex = "";
         let displayMode = false;
         if (match.startsWith("$$") && match.endsWith("$$")) {
