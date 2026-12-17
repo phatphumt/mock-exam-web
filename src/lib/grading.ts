@@ -1,4 +1,4 @@
-import type { ExamDetail, Part1Question, Part2Field } from "./types";
+import type { ExamDetail, Part1Question, Part2Field, Part2Problem } from "./types";
 
 export type AnswerMap = Record<string, string | number>;
 
@@ -70,6 +70,150 @@ export function getChoiceLabels(exam: ExamDetail, q: Part1Question): (string | n
   return (q.choices || []).map((_, i) => i + 1);
 }
 
+export type QuestionGradeStatus = "correct" | "partial" | "wrong" | "unanswered";
+export type ReviewFilter =
+  | "all"
+  | "wrong"
+  | "partial"
+  | "unanswered"
+  | "flagged";
+
+export interface Part1QuestionStatus {
+  status: QuestionGradeStatus;
+  earned: number;
+  max: number;
+  correctCount: number;
+  totalSub: number;
+  answeredCount: number;
+}
+
+export interface Part2ProblemStatus {
+  status: QuestionGradeStatus;
+  earned: number;
+  max: number;
+  answeredCount: number;
+  totalFields: number;
+}
+
+export function getPart1Status(
+  exam: ExamDetail,
+  q: Part1Question,
+  answers: AnswerMap
+): Part1QuestionStatus {
+  if (exam.mode === "mtf") {
+    const table = getIboTable(exam);
+    const stmts = q.stmts || [];
+    const max = table[stmts.length] ?? table[4] ?? 10;
+    let correctCount = 0;
+    let answeredCount = 0;
+    for (const s of stmts) {
+      const chosen = answers[`${q.num}_${s.label}`];
+      if (chosen) answeredCount++;
+      if (chosen === s.key) correctCount++;
+    }
+    const earned = table[correctCount] ?? 0;
+    let status: QuestionGradeStatus;
+    if (stmts.length > 0 && correctCount === stmts.length) {
+      status = "correct";
+    } else if (earned > 0) {
+      status = "partial";
+    } else if (answeredCount === 0) {
+      status = "unanswered";
+    } else {
+      status = "wrong";
+    }
+    return {
+      status,
+      earned,
+      max,
+      correctCount,
+      totalSub: stmts.length,
+      answeredCount,
+    };
+  }
+
+  const max = getQuestionMaxPts(exam, q);
+  const picked = getMcqAnswer(answers, q.num);
+  const answered = picked !== undefined && String(picked) !== "";
+  const isOk = answered && String(picked) === String(q.answer);
+  return {
+    status: isOk ? "correct" : answered ? "wrong" : "unanswered",
+    earned: isOk ? max : 0,
+    max,
+    correctCount: isOk ? 1 : 0,
+    totalSub: 1,
+    answeredCount: answered ? 1 : 0,
+  };
+}
+
+export function getPart2Status(
+  p: Part2Problem,
+  answers: AnswerMap
+): Part2ProblemStatus {
+  let earned = 0;
+  let answeredCount = 0;
+  for (const f of p.fields) {
+    const val = answers[f.id];
+    if (String(val ?? "").trim()) answeredCount++;
+    if (checkPart2Field(f, val)) earned += f.pts;
+  }
+  let status: QuestionGradeStatus;
+  if (p.totalPts > 0 && earned === p.totalPts) {
+    status = "correct";
+  } else if (earned > 0) {
+    status = "partial";
+  } else if (answeredCount === 0) {
+    status = "unanswered";
+  } else {
+    status = "wrong";
+  }
+  return {
+    status,
+    earned,
+    max: p.totalPts,
+    answeredCount,
+    totalFields: p.fields.length,
+  };
+}
+
+export function clearMissedAnswers(
+  exam: ExamDetail,
+  answers: AnswerMap
+): AnswerMap {
+  const next: AnswerMap = { ...answers };
+  if (exam.mode === "mtf") {
+    for (const q of exam.questions) {
+      for (const s of q.stmts || []) {
+        const key = `${q.num}_${s.label}`;
+        if (next[key] !== s.key) {
+          delete next[key];
+        }
+      }
+    }
+    return next;
+  }
+
+  for (const q of exam.questions) {
+    const picked = getMcqAnswer(next, q.num);
+    if (String(picked) !== String(q.answer)) {
+      delete next[String(q.num)];
+      delete next[`q${q.num}`];
+    }
+  }
+
+  if (exam.mode === "mixed") {
+    for (const p of exam.part2) {
+      for (const f of p.fields) {
+        if (!checkPart2Field(f, next[f.id])) {
+          delete next[f.id];
+        }
+      }
+    }
+  }
+
+  return next;
+}
+
 export interface GradeSummary {
   earnedTotal: number;
   maxTotal: number;
@@ -78,6 +222,14 @@ export interface GradeSummary {
   fullQCount: number;
   doneItems: number;
   totalItems: number;
+  correctQCount: number;
+  partialQCount: number;
+  wrongQCount: number;
+  unansweredQCount: number;
+  part1Earned: number;
+  part1Max: number;
+  part2Earned: number;
+  part2Max: number;
 }
 
 export function evaluateExam(exam: ExamDetail, answers: AnswerMap): GradeSummary {
@@ -88,53 +240,74 @@ export function evaluateExam(exam: ExamDetail, answers: AnswerMap): GradeSummary
   let fullQCount = 0;
   let doneItems = 0;
   let totalItems = 0;
+  let correctQCount = 0;
+  let partialQCount = 0;
+  let wrongQCount = 0;
+  let unansweredQCount = 0;
+  let part1Earned = 0;
+  let part1Max = 0;
+  let part2Earned = 0;
+  let part2Max = 0;
 
   if (exam.mode === "mtf") {
-    const table = getIboTable(exam);
     for (const q of exam.questions) {
-      const stmts = q.stmts || [];
-      const qMax = table[stmts.length] ?? table[4] ?? 10;
-      maxTotal += qMax;
-      let qCorrect = 0;
-      for (const s of stmts) {
-        totalStmts++;
-        totalItems++;
-        const chosen = answers[`${q.num}_${s.label}`];
-        if (chosen) doneItems++;
-        if (chosen === s.key) {
-          qCorrect++;
-          correctStmtsTotal++;
-        }
+      const res = getPart1Status(exam, q, answers);
+      part1Earned += res.earned;
+      part1Max += res.max;
+      earnedTotal += res.earned;
+      maxTotal += res.max;
+      totalStmts += res.totalSub;
+      totalItems += res.totalSub;
+      doneItems += res.answeredCount;
+      correctStmtsTotal += res.correctCount;
+      if (res.status === "correct") {
+        fullQCount++;
+        correctQCount++;
+      } else if (res.status === "partial") {
+        partialQCount++;
+      } else if (res.status === "unanswered") {
+        unansweredQCount++;
+      } else {
+        wrongQCount++;
       }
-      earnedTotal += table[qCorrect] ?? 0;
-      if (qCorrect === stmts.length && stmts.length > 0) fullQCount++;
     }
   } else {
     for (const q of exam.questions) {
+      const res = getPart1Status(exam, q, answers);
       totalItems++;
-      const qPts = getQuestionMaxPts(exam, q);
-      maxTotal += qPts;
-      const picked = getMcqAnswer(answers, q.num);
-      if (picked !== undefined && String(picked) !== "") doneItems++;
-      if (String(picked) === String(q.answer)) {
-        earnedTotal += qPts;
+      part1Earned += res.earned;
+      part1Max += res.max;
+      earnedTotal += res.earned;
+      maxTotal += res.max;
+      doneItems += res.answeredCount;
+      if (res.status === "correct") {
         fullQCount++;
+        correctQCount++;
+      } else if (res.status === "unanswered") {
+        unansweredQCount++;
+      } else {
+        wrongQCount++;
       }
     }
 
     if (exam.mode === "mixed") {
       for (const p of exam.part2) {
-        maxTotal += p.totalPts;
-        let pEarned = 0;
-        for (const f of p.fields) {
-          totalItems++;
-          const val = answers[f.id];
-          if (String(val ?? "").trim()) doneItems++;
-          if (checkPart2Field(f, val)) {
-            pEarned += f.pts;
-          }
+        const res = getPart2Status(p, answers);
+        totalItems += res.totalFields;
+        doneItems += res.answeredCount;
+        part2Earned += res.earned;
+        part2Max += res.max;
+        earnedTotal += res.earned;
+        maxTotal += res.max;
+        if (res.status === "correct") {
+          correctQCount++;
+        } else if (res.status === "partial") {
+          partialQCount++;
+        } else if (res.status === "unanswered") {
+          unansweredQCount++;
+        } else {
+          wrongQCount++;
         }
-        earnedTotal += pEarned;
       }
     }
   }
@@ -147,5 +320,13 @@ export function evaluateExam(exam: ExamDetail, answers: AnswerMap): GradeSummary
     fullQCount,
     doneItems,
     totalItems,
+    correctQCount,
+    partialQCount,
+    wrongQCount,
+    unansweredQCount,
+    part1Earned,
+    part1Max,
+    part2Earned,
+    part2Max,
   };
 }

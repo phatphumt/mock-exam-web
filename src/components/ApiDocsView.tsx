@@ -3,6 +3,17 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Copy } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 const ENDPOINTS = [
   {
@@ -62,6 +73,16 @@ const ENDPOINTS = [
   },
 ];
 
+function getMethodBadgeClass(method: string): string {
+  if (method === "GET") {
+    return "border-border bg-muted text-muted-foreground";
+  }
+  if (method === "DELETE") {
+    return "border-[var(--err-border)] bg-[var(--err-bg)] text-[var(--err)]";
+  }
+  return "border-primary/25 bg-accent text-primary";
+}
+
 function CodeSnippet({
   title,
   code,
@@ -82,26 +103,36 @@ function CodeSnippet({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--hairline)] bg-[var(--paper)]">
-      <div className="flex h-10 items-center justify-between border-b border-[var(--hairline)] bg-[var(--surface-subtle)] px-4">
-        <span className="text-xs font-medium text-[var(--ink)]">{title}</span>
-        <button
+    <Card className="gap-0 overflow-hidden py-0">
+      <div className="flex h-10 items-center justify-between border-b border-border bg-muted/40 px-4 py-2">
+        <span className="text-xs font-medium text-foreground">{title}</span>
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={handleCopy}
-          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+          className="h-7 gap-1.5 bg-card text-xs text-muted-foreground hover:text-foreground"
         >
           {copied ? (
-            <Check className="h-3.5 w-3.5 text-[var(--ok)]" strokeWidth={1.5} />
+            <Check
+              className="h-3.5 w-3.5 text-[var(--ok)]"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
           ) : (
-            <Copy className="h-3.5 w-3.5 text-[var(--muted)]" strokeWidth={1.5} />
+            <Copy
+              className="h-3.5 w-3.5 text-muted-foreground"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
           )}
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
+          <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+        </Button>
       </div>
-      <pre className="font-mono-tabular m-0 overflow-x-auto bg-[var(--paper)] p-4 text-xs leading-relaxed text-[var(--ink)]">
+      <pre className="font-mono-tabular m-0 overflow-x-auto bg-card p-4 text-xs leading-relaxed text-foreground">
         <code>{code}</code>
       </pre>
-    </div>
+    </Card>
   );
 }
 
@@ -165,29 +196,43 @@ curl -X POST ${origin}/api/exams/matrix-systems/archive \\
   -H "x-api-key: YOUR_EXAM_API_KEY"`;
 
   return (
-    <main className="lang-en mx-auto max-w-[800px] px-4 py-8 pb-16 sm:px-6 sm:py-12">
+    <main
+      id="main-content"
+      className="lang-en mx-auto max-w-[820px] px-4 py-8 pb-20 sm:px-6 sm:py-12"
+    >
       <div className="mb-6">
-        <Link
-          href="/"
-          className="inline-flex h-8 items-center gap-2 rounded-md px-2 text-sm text-[var(--secondary)] no-underline transition-colors duration-150 hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+        <Button
+          variant="ghost"
+          size="sm"
+          asChild
+          className="group h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="h-4 w-4 text-[var(--muted)]" strokeWidth={1.5} />
-          <span>Back to archive</span>
-        </Link>
+          <Link href="/">
+            <ArrowLeft
+              className="h-4 w-4 transition-transform duration-150 group-hover:-translate-x-0.5"
+              strokeWidth={1.5}
+              aria-hidden="true"
+            />
+            <span>Back to archive</span>
+          </Link>
+        </Button>
       </div>
 
-      <header className="mb-6">
-        <h1 className="m-0 text-2xl font-medium leading-tight tracking-[-0.015em] text-[var(--ink)]">
+      <header className="mb-6 border-b border-border pb-5">
+        <p className="font-mono-tabular mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          Developer Reference
+        </p>
+        <h1 className="m-0 text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[1.75rem]">
           Exam API reference
         </h1>
-        <p className="mt-2 text-sm text-[var(--secondary)]">
+        <p className="mt-2 text-sm text-muted-foreground">
           All GET endpoints are public. Write endpoints (POST, PATCH, DELETE)
           require{" "}
-          <code className="font-mono-tabular rounded bg-[var(--surface)] px-1.5 py-0.5 text-xs text-[var(--ink)]">
+          <code className="font-mono-tabular rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-foreground">
             x-api-key
           </code>{" "}
           or{" "}
-          <code className="font-mono-tabular rounded bg-[var(--surface)] px-1.5 py-0.5 text-xs text-[var(--ink)]">
+          <code className="font-mono-tabular whitespace-nowrap rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-foreground">
             Authorization: Bearer &lt;EXAM_API_KEY&gt;
           </code>
           .
@@ -195,47 +240,43 @@ curl -X POST ${origin}/api/exams/matrix-systems/archive \\
       </header>
 
       {/* Endpoint Table */}
-      <section className="mb-8 overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--paper)] shadow-[var(--shadow-sm)]">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-[var(--hairline)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--muted)]">
-                <th className="px-5 py-3">Method</th>
-                <th className="px-4 py-3">Endpoint</th>
-                <th className="px-5 py-3">Description</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--hairline)]">
-              {ENDPOINTS.map((ep) => (
-                <tr
-                  key={`${ep.method}-${ep.path}`}
-                  className="transition-colors duration-150 hover:bg-[var(--surface-subtle)]"
-                >
-                  <td className="px-5 py-3 align-top">
-                    <span
-                      className={`font-mono-tabular inline-block w-16 text-xs font-medium ${
-                        ep.method === "GET"
-                          ? "text-[var(--secondary)]"
-                          : ep.method === "DELETE"
-                            ? "text-[var(--err)]"
-                            : "text-[var(--accent)]"
-                      }`}
-                    >
-                      {ep.method}
-                    </span>
-                  </td>
-                  <td className="font-mono-tabular whitespace-nowrap px-4 py-3 align-top text-xs text-[var(--ink)]">
-                    {ep.path}
-                  </td>
-                  <td className="px-5 py-3 align-top text-sm text-[var(--secondary)]">
-                    {ep.description}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Card className="mb-8 gap-0 overflow-hidden py-0">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="px-5 py-3 text-xs text-muted-foreground">
+                Method
+              </TableHead>
+              <TableHead className="px-4 py-3 text-xs text-muted-foreground">
+                Endpoint
+              </TableHead>
+              <TableHead className="px-5 py-3 text-xs text-muted-foreground">
+                Description
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ENDPOINTS.map((ep) => (
+              <TableRow key={`${ep.method}-${ep.path}`}>
+                <TableCell className="px-5 py-3 align-top">
+                  <Badge
+                    variant="outline"
+                    className={`font-mono-tabular w-16 justify-center rounded-md text-[11px] font-medium ${getMethodBadgeClass(ep.method)}`}
+                  >
+                    {ep.method}
+                  </Badge>
+                </TableCell>
+                <TableCell className="font-mono-tabular px-4 py-3 align-top text-xs text-foreground">
+                  {ep.path}
+                </TableCell>
+                <TableCell className="whitespace-normal px-5 py-3 align-top text-sm text-muted-foreground">
+                  {ep.description}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
 
       {/* Examples */}
       <section className="space-y-4">

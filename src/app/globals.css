@@ -1,56 +1,128 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @import "katex/dist/katex.min.css";
 
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-heading: var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
 :root {
-  /* Cool exam-ink neutral ramp */
-  --bg: #f5f7fa;
-  --paper: #ffffff;
-  --surface: #eceff4;
-  --surface-subtle: #f8fafc;
-  --ink: #111827;
-  --secondary: #4b5565;
-  --muted: #6b7487;
-  --hairline: rgba(17, 24, 39, 0.08);
-  --border: rgba(17, 24, 39, 0.14);
-  --border-strong: rgba(17, 24, 39, 0.24);
+  --radius: 0.5rem;
+  --background: #f8f7f4;
+  --foreground: #16181d;
+  --card: #ffffff;
+  --card-foreground: #16181d;
+  --popover: #ffffff;
+  --popover-foreground: #16181d;
+  --primary: #18345c;
+  --primary-foreground: #ffffff;
+  --secondary: #ebe8e0;
+  --secondary-foreground: #16181d;
+  --muted: #f2f0ea;
+  --muted-foreground: #57534e;
+  --accent: #edf2f8;
+  --accent-foreground: #18345c;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #e3dfd6;
+  --input: #cbc6ba;
+  --ring: #18345c;
 
-  /* Single deep navy accent */
-  --accent: #1e3a5f;
-  --accent-hover: #172e4c;
-  --accent-soft: #eef2f7;
+  --chart-1: #18345c;
+  --chart-2: #0f766e;
+  --chart-3: #c2410c;
+  --chart-4: #57534e;
+  --chart-5: #78716c;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #16181d;
+  --sidebar-primary: #18345c;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #edf2f8;
+  --sidebar-accent-foreground: #18345c;
+  --sidebar-border: #e3dfd6;
+  --sidebar-ring: #18345c;
 
-  /* Semantic grading tones */
-  --ok: #15803d;
-  --ok-bg: #f0fdf4;
-  --ok-border: rgba(21, 128, 61, 0.28);
-  --warn: #b45309;
-  --warn-bg: #fffbeb;
-  --warn-border: rgba(180, 83, 9, 0.28);
-  --err: #b91c1c;
+  /* Semantic grading & flag tones (light-mode verified >= 4.5:1 text contrast) */
+  --ok: #146c38;
+  --ok-bg: #eef9f2;
+  --ok-border: #86cfa3;
+  --warn: #9a4a06;
+  --warn-bg: #fef7ea;
+  --warn-border: #e5b869;
+  --err: #b42318;
   --err-bg: #fef2f2;
-  --err-border: rgba(185, 28, 28, 0.28);
-
-  /* Motion & subtle light elevation */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.04);
+  --err-border: #eba5a0;
+  --flag: #9a4a06;
+  --flag-bg: #fef7ea;
+  --flag-border: #e5b869;
 }
 
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
-}
-
-html,
-body {
-  margin: 0;
-  padding: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 15px;
-  line-height: 1.68;
-  font-weight: 400;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html {
+    @apply font-sans;
+    scroll-padding-top: 76px;
+    scroll-padding-bottom: 84px;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-size: 15px;
+    line-height: 1.68;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 .lang-en {
@@ -58,13 +130,8 @@ body {
 }
 
 .font-mono-tabular {
-  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .diagram-wrap {
@@ -104,26 +171,26 @@ body {
 }
 
 .diagram-wrap svg .ax {
-  stroke: #111827;
+  stroke: #16181d;
   stroke-width: 1.5;
   fill: none;
 }
 
 .diagram-wrap svg .gr {
-  stroke: #cbd5e1;
+  stroke: #e3dfd6;
   stroke-width: 1;
   fill: none;
 }
 
 .diagram-wrap svg .tk {
-  fill: #4b5565;
+  fill: #57534e;
   font-family: var(--font-anuphan), var(--font-inter), sans-serif;
   font-size: 12px;
   font-weight: 400;
 }
 
 .diagram-wrap svg .tt {
-  fill: #111827;
+  fill: #16181d;
   font-family: var(--font-anuphan), var(--font-inter), sans-serif;
   font-size: 13px;
   font-weight: 500;
@@ -137,7 +204,7 @@ body {
 }
 
 .diagram-wrap svg .c1 {
-  stroke: #1e3a5f;
+  stroke: #18345c;
 }
 
 .diagram-wrap svg .c2 {
@@ -151,7 +218,7 @@ body {
 }
 
 .diagram-wrap svg .c1t {
-  fill: #1e3a5f;
+  fill: #18345c;
 }
 
 .diagram-wrap svg .c2t {
@@ -169,7 +236,7 @@ body {
 }
 
 .diagram-wrap svg .dash {
-  stroke: #64748b;
+  stroke: #57534e;
   stroke-width: 1.2;
   stroke-dasharray: 4 4;
   fill: none;
@@ -177,12 +244,12 @@ body {
 
 .diagram-wrap svg .bub {
   fill: #ffffff;
-  stroke: #111827;
+  stroke: #16181d;
   stroke-width: 1.4;
 }
 
 .diagram-wrap svg .bl {
-  fill: #111827;
+  fill: #16181d;
   font-family: var(--font-anuphan), var(--font-inter), sans-serif;
   font-size: 13px;
   font-weight: 600;
@@ -190,11 +257,11 @@ body {
 }
 
 .diagram-wrap svg .dot {
-  fill: #111827;
+  fill: #16181d;
 }
 
 .diagram-wrap svg .fill1 {
-  fill: #1e3a5f;
+  fill: #18345c;
   opacity: 0.85;
 }
 
@@ -205,23 +272,23 @@ body {
 
 .diagram-wrap svg .sh {
   fill: #ffffff;
-  stroke: #111827;
+  stroke: #16181d;
   stroke-width: 1.3;
 }
 
 .diagram-wrap svg .shf {
-  fill: #eef2f7;
-  stroke: #1e3a5f;
+  fill: #edf2f8;
+  stroke: #18345c;
   stroke-width: 1.2;
 }
 
 .diagram-wrap svg .shd {
-  fill: #1e3a5f;
+  fill: #18345c;
   opacity: 0.78;
 }
 
 .diagram-wrap svg .ln {
-  stroke: #111827;
+  stroke: #16181d;
   stroke-width: 1.5;
   fill: none;
 }
@@ -231,7 +298,7 @@ body {
 }
 
 .diagram-wrap svg .th {
-  stroke: #1e3a5f;
+  stroke: #18345c;
   stroke-width: 2.4;
   fill: none;
 }
@@ -244,13 +311,13 @@ body {
 
 .diagram-wrap svg .br {
   fill: none;
-  stroke: #111827;
+  stroke: #16181d;
   stroke-width: 1.3;
 }
 
 .diagram-wrap svg .bm {
-  fill: #e0e7ff;
-  stroke: #1e3a5f;
+  fill: #edf2f8;
+  stroke: #18345c;
   stroke-width: 1.3;
 }
 
@@ -262,7 +329,7 @@ body {
 
 .diagram-wrap svg .tube {
   fill: none;
-  stroke: #1e3a5f;
+  stroke: #18345c;
   stroke-width: 3.2;
   stroke-linecap: round;
 }
@@ -273,10 +340,10 @@ body {
   border-collapse: collapse;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--ink);
-  border-top: 1.5px solid #111827;
-  border-bottom: 1.5px solid #111827;
-  background: var(--paper);
+  color: var(--foreground);
+  border-top: 1.5px solid #16181d;
+  border-bottom: 1.5px solid #16181d;
+  background: var(--card);
 }
 
 .diagram-wrap table.dt th,
@@ -288,14 +355,14 @@ body {
 
 .diagram-wrap table.dt th {
   font-weight: 500;
-  color: var(--ink);
-  background: var(--surface-subtle);
-  border-bottom: 1px solid #111827;
+  color: var(--foreground);
+  background: var(--muted);
+  border-bottom: 1px solid #16181d;
 }
 
 .diagram-wrap table.dt td {
-  border-bottom: 1px solid var(--hairline);
-  color: var(--secondary);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
 }
 
 .diagram-wrap table.dt tr:last-child td {
@@ -304,7 +371,7 @@ body {
 
 .diagram-wrap table.dt tbody tr:hover td,
 .diagram-wrap table.dt tr:not(:first-child):hover td {
-  background: var(--surface-subtle);
+  background: var(--muted);
 }
 
 /* Lightbox zoomed SVG scaling */
@@ -343,9 +410,9 @@ body {
 }
 
 .rich-content th {
-  background: var(--surface-subtle);
+  background: var(--muted);
   font-weight: 500;
-  color: var(--ink);
+  color: var(--foreground);
 }
 
 .katex-display {

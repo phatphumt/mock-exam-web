@@ -7,22 +7,23 @@ import {
   Archive,
   ArrowRight,
   BookOpen,
-  Calendar,
-  Check,
   Clock,
   Code2,
   FileText,
-  KeyRound,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import type { ExamSummary } from "@/lib/types";
-import {
-  AnimatedAccordion,
-  EASE_OUT,
-  SPRING_SNAPPY,
-} from "./MotionPrimitives";
+import type { ExamMode, ExamSummary } from "@/lib/types";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EASE_OUT, SPRING_SNAPPY } from "./MotionPrimitives";
+import { ExamAdminDialog } from "./exam/ExamAdminDialog";
 
 interface ExamCatalogProps {
   initialExams: ExamSummary[];
@@ -35,7 +36,11 @@ interface ProgressInfo {
   ratio: number;
 }
 
-const SESSION_KEY_STORAGE = "phatphummock888_admin_api_key";
+function getModeBadgeLabel(mode: ExamMode): string {
+  if (mode === "mtf") return "IBO MTF";
+  if (mode === "mixed") return "Mixed";
+  return "MCQ";
+}
 
 export function ExamCatalog({ initialExams }: ExamCatalogProps) {
   const [exams, setExams] = useState<ExamSummary[]>(initialExams);
@@ -45,35 +50,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
   const [progressMap, setProgressMap] = useState<Record<string, ProgressInfo>>(
     {}
   );
-
-  // Admin / Expiry manager state
   const [manageOpen, setManageOpen] = useState(false);
-  const [apiKey, setApiKey] = useState("");
-  const [draftDates, setDraftDates] = useState<Record<string, string>>({});
-  const [busySlug, setBusySlug] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<{
-    type: "ok" | "err";
-    text: string;
-  } | null>(null);
-
-  useEffect(() => {
-    try {
-      const savedKey = sessionStorage.getItem(SESSION_KEY_STORAGE);
-      if (savedKey) setApiKey(savedKey);
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  useEffect(() => {
-    const initialDates: Record<string, string> = {};
-    for (const exam of exams) {
-      initialDates[exam.slug] = exam.expiresAt
-        ? exam.expiresAt.slice(0, 10)
-        : "";
-    }
-    setDraftDates(initialDates);
-  }, [exams]);
 
   useEffect(() => {
     const next: Record<string, ProgressInfo> = {};
@@ -96,8 +73,8 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
             ratio,
             label:
               exam.mode === "mtf"
-                ? `${count} / ${denom} ข้อย่อย`
-                : `${count} / ${exam.questionCount}`,
+                ? `${count}/${denom} ข้อย่อย`
+                : `${count}/${exam.questionCount}`,
           };
         }
       } catch {
@@ -155,333 +132,173 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
     });
   }, [exams, viewMode, activeSubject, search]);
 
-  const persistApiKey = (val: string) => {
-    setApiKey(val);
-    try {
-      if (val.trim()) sessionStorage.setItem(SESSION_KEY_STORAGE, val.trim());
-      else sessionStorage.removeItem(SESSION_KEY_STORAGE);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleSaveExpiry = async (slug: string) => {
-    if (!apiKey.trim()) {
-      setStatusMsg({ type: "err", text: "กรุณากรอก EXAM_API_KEY ก่อน" });
-      return;
-    }
-    setBusySlug(slug);
-    setStatusMsg(null);
-    try {
-      const val = (draftDates[slug] || "").trim();
-      const res = await fetch(`/api/exams/${encodeURIComponent(slug)}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey.trim(),
-        },
-        body: JSON.stringify({ expiresAt: val || null }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setStatusMsg({
-          type: "err",
-          text: data.error || "อัปเดตวันหมดอายุไม่สำเร็จ",
-        });
-        return;
-      }
-      const updated = data.exam as ExamSummary;
-      setExams((prev) =>
-        prev.map((e) => (e.slug === slug ? { ...e, ...updated } : e))
-      );
-      setStatusMsg({
-        type: "ok",
-        text: updated.isArchived
-          ? `ย้าย ${slug} เข้าคลังเก็บและลบ PDF ถาวรแล้ว`
-          : val
-            ? `ตั้งวันหมดอายุ ${slug} เป็น ${val} แล้ว`
-            : `ล้างวันหมดอายุของ ${slug} แล้ว`,
-      });
-    } catch {
-      setStatusMsg({ type: "err", text: "เชื่อมต่อ API ไม่สำเร็จ" });
-    } finally {
-      setBusySlug(null);
-    }
-  };
-
-  const handleArchiveNow = async (exam: ExamSummary) => {
-    if (!apiKey.trim()) {
-      setStatusMsg({ type: "err", text: "กรุณากรอก EXAM_API_KEY ก่อน" });
-      return;
-    }
-    const ok = window.confirm(
-      `ย้าย "${exam.title}" เข้าคลังเก็บ (Archive) ทันที?\nไฟล์ PDF ข้อสอบและเฉลยจะถูกลบถาวร เหลือเฉพาะหน้าทำข้อสอบบนเว็บ`
+  const handleExamUpdated = (updated: ExamSummary) => {
+    setExams((prev) =>
+      prev.map((e) => (e.slug === updated.slug ? { ...e, ...updated } : e))
     );
-    if (!ok) return;
-
-    setBusySlug(exam.slug);
-    setStatusMsg(null);
-    try {
-      const res = await fetch(
-        `/api/exams/${encodeURIComponent(exam.slug)}/archive`,
-        {
-          method: "POST",
-          headers: { "x-api-key": apiKey.trim() },
-        }
-      );
-      const data = await res.json();
-      if (!res.ok) {
-        setStatusMsg({
-          type: "err",
-          text: data.error || "ย้ายเข้าคลังเก็บไม่สำเร็จ",
-        });
-        return;
-      }
-      const updated = data.exam as ExamSummary;
-      setExams((prev) =>
-        prev.map((e) => (e.slug === exam.slug ? { ...e, ...updated } : e))
-      );
-      setStatusMsg({
-        type: "ok",
-        text: `ย้าย ${exam.slug} เข้าคลังเก็บและลบ PDF ถาวรแล้ว`,
-      });
-    } catch {
-      setStatusMsg({ type: "err", text: "เชื่อมต่อ API ไม่สำเร็จ" });
-    } finally {
-      setBusySlug(null);
-    }
   };
 
   return (
-    <main className="mx-auto max-w-[800px] px-4 py-8 pb-16 sm:px-6 sm:py-12">
-      {/* Page Header */}
+    <main
+      id="main-content"
+      className="mx-auto max-w-[820px] px-4 py-8 pb-20 sm:px-6 sm:py-12"
+    >
+      {/* Editorial Masthead */}
       <motion.header
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: EASE_OUT }}
-        className="mb-6 flex flex-wrap items-center justify-between gap-4"
+        className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5"
       >
-        <div className="flex items-baseline gap-3">
-          <h1 className="m-0 text-2xl font-medium leading-tight tracking-[-0.015em] text-[var(--ink)]">
-            phatphummock888
-          </h1>
-          <motion.span
-            key={`${viewMode}-${filtered.length}`}
-            initial={{ opacity: 0, y: -3 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="font-mono-tabular text-xs text-[var(--muted)]"
-          >
-            {filtered.length} ชุดข้อสอบ
-          </motion.span>
+        <div>
+          <p className="font-mono-tabular mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            Practice Exam Archive
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="m-0 text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[1.75rem]">
+              phatphummock888
+            </h1>
+            <Badge
+              variant="secondary"
+              role="status"
+              aria-atomic="true"
+              className="font-mono-tabular whitespace-nowrap text-xs font-medium text-muted-foreground"
+            >
+              {filtered.length} ชุดข้อสอบ
+            </Badge>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button
+        <div className="flex items-center gap-1.5">
+          <Button
             type="button"
-            onClick={() => setManageOpen((v) => !v)}
-            className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-2.5 text-sm font-normal transition-colors duration-150 ${
-              manageOpen
-                ? "bg-[var(--accent-soft)] text-[var(--accent)]"
-                : "text-[var(--secondary)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
-            }`}
+            variant="outline"
+            size="sm"
+            onClick={() => setManageOpen(true)}
+            className="h-8 gap-1.5 bg-card text-xs text-muted-foreground hover:text-foreground"
           >
             <SlidersHorizontal
-              className={`h-4 w-4 ${manageOpen ? "text-[var(--accent)]" : "text-[var(--muted)]"}`}
+              className="h-3.5 w-3.5"
               strokeWidth={1.5}
+              aria-hidden="true"
             />
             <span>จัดการ</span>
-          </button>
+          </Button>
 
-          <Link
-            href="/api-docs"
-            className="inline-flex h-8 items-center gap-2 rounded-md px-2.5 text-sm font-normal text-[var(--secondary)] no-underline transition-colors duration-150 hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+          <Button
+            variant="ghost"
+            size="sm"
+            asChild
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <Code2 className="h-4 w-4 text-[var(--muted)]" strokeWidth={1.5} />
-            <span>API</span>
-          </Link>
+            <Link href="/api-docs">
+              <Code2 className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <span>API</span>
+            </Link>
+          </Button>
         </div>
       </motion.header>
 
       {/* Active / Archive Switcher */}
-      <div className="mb-4 flex items-center justify-between gap-4">
-        <div
-          role="tablist"
-          aria-label="Exam status view"
-          className="inline-flex items-center gap-1 rounded-lg bg-[var(--surface)] p-1"
-        >
-          {(
-            [
-              { id: "active", label: "ข้อสอบปัจจุบัน", count: activeCount },
-              {
-                id: "archived",
-                label: "คลังเก็บ (Web only)",
-                count: archivedCount,
-              },
-            ] as const
-          ).map((tab) => {
-            const active = viewMode === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setViewMode(tab.id)}
-                className={`relative inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
-                  active
-                    ? "text-[var(--ink)]"
-                    : "text-[var(--secondary)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="view-mode-indicator"
-                    transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-md bg-[var(--paper)] shadow-[var(--shadow-sm)]"
-                  />
-                )}
-                <span className="relative z-10">{tab.label}</span>
-                <span className="font-mono-tabular relative z-10 text-xs text-[var(--muted)]">
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Collapsible Manage API Key & Status Bar */}
-      <AnimatedAccordion open={manageOpen}>
-        <section className="mb-4 rounded-xl border border-[var(--hairline)] bg-[var(--paper)] p-4 shadow-[var(--shadow-sm)]">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <KeyRound
-                className="h-4 w-4 shrink-0 text-[var(--muted)]"
-                strokeWidth={1.5}
-              />
-              <input
-                type="password"
-                value={apiKey}
-                onChange={(e) => persistApiKey(e.target.value)}
-                placeholder="ใส่ EXAM_API_KEY เพื่อตั้งวันหมดอายุหรือย้ายเข้าคลังเก็บ"
-                autoComplete="off"
-                className="font-mono-tabular h-9 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-3 text-xs text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--muted)] outline-none focus:border-[var(--accent)] focus:bg-[var(--paper)]"
-              />
-            </div>
-            <span className="text-xs text-[var(--muted)]">
-              เมื่อครบวันหมดอายุ ระบบจะย้ายเข้าคลังเก็บและลบ PDF ถาวร
+      <Tabs
+        value={viewMode}
+        onValueChange={(v) => setViewMode(v as "active" | "archived")}
+        className="mb-4"
+      >
+        <TabsList className="h-9 bg-secondary p-1">
+          <TabsTrigger value="active" className="gap-2 whitespace-nowrap px-3 text-xs sm:text-sm">
+            <span>ข้อสอบปัจจุบัน</span>
+            <span className="font-mono-tabular text-xs text-muted-foreground">
+              {activeCount}
             </span>
-          </div>
-          {statusMsg && (
-            <div
-              className={`mt-2 text-xs font-medium ${
-                statusMsg.type === "ok"
-                  ? "text-[var(--ok)]"
-                  : "text-[var(--err)]"
-              }`}
-            >
-              {statusMsg.text}
-            </div>
-          )}
-        </section>
-      </AnimatedAccordion>
+          </TabsTrigger>
+          <TabsTrigger value="archived" className="gap-2 whitespace-nowrap px-3 text-xs sm:text-sm">
+            <span>คลังเก็บ (Web only)</span>
+            <span className="font-mono-tabular text-xs text-muted-foreground">
+              {archivedCount}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {/* Unified Academic Ledger Sheet */}
       <motion.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, delay: 0.04, ease: EASE_OUT }}
-        className="overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--paper)] shadow-[var(--shadow-sm)]"
       >
-        {/* Filter & Search Toolbar */}
-        <div className="flex flex-col gap-3 border-b border-[var(--hairline)] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]"
-              strokeWidth={1.5}
-            />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="ค้นหาข้อสอบหรือหัวข้อ"
-              autoComplete="off"
-              className="h-10 w-full rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] pl-9 pr-8 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] outline-none transition-[background-color,border-color] duration-150 focus:border-[var(--accent)] focus:bg-[var(--paper)]"
-            />
-            <AnimatePresence>
-              {search && (
-                <motion.button
-                  type="button"
-                  aria-label="Clear search"
-                  initial={{ opacity: 0, scale: 0.8 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.8 }}
-                  transition={{ duration: 0.14 }}
-                  onClick={() => setSearch("")}
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-[var(--muted)] transition-colors duration-150 hover:text-[var(--ink)]"
-                >
-                  <X className="h-4 w-4" strokeWidth={1.5} />
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
+        <Card className="gap-0 overflow-hidden py-0">
+          {/* Filter & Search Toolbar */}
+          <div className="flex flex-col gap-3 border-b border-border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <div className="relative flex-1">
+              <Label htmlFor="catalog-search" className="sr-only">
+                ค้นหาข้อสอบหรือหัวข้อ
+              </Label>
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <Input
+                id="catalog-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="ค้นหาข้อสอบ รายวิชา หรือระดับชั้น..."
+                autoComplete="off"
+                className="h-10 bg-card pl-9 pr-9"
+              />
+              <AnimatePresence>
+                {search && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.8 }}
+                    transition={{ duration: 0.14 }}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2"
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="ล้างคำค้นหา"
+                      onClick={() => setSearch("")}
+                      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                    </Button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
-          <div
-            role="tablist"
-            aria-label="Filter by subject"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[var(--surface)] p-1"
-          >
-            {subjects.map((subj) => {
-              const active = subj === activeSubject;
-              return (
-                <button
-                  key={subj}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveSubject(subj)}
-                  className={`relative h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors duration-150 ${
-                    active
-                      ? "text-[var(--ink)]"
-                      : "text-[var(--secondary)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="subject-tab-indicator"
-                      transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-md bg-[var(--paper)] shadow-[var(--shadow-sm)]"
-                    />
-                  )}
-                  <span className="relative z-10">
+            <Tabs
+              value={activeSubject}
+              onValueChange={setActiveSubject}
+              className="shrink-0"
+            >
+              <TabsList className="h-auto flex-wrap bg-secondary p-1">
+                {subjects.map((subj) => (
+                  <TabsTrigger
+                    key={subj}
+                    value={subj}
+                    className="h-8 whitespace-nowrap px-3 text-xs sm:text-sm"
+                  >
                     {subj === "All" ? "ทั้งหมด" : subj}
-                  </span>
-                </button>
-              );
-            })}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
-        </div>
 
-        {/* Ruled Exam Rows */}
-        <div
-          className="divide-y divide-[var(--hairline)]"
-          aria-live="polite"
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
+          {/* Ruled Student-First Ledger Rows */}
+          <div className="divide-y divide-border" aria-live="polite">
             {filtered.length === 0 ? (
-              <motion.div
-                key={`empty-${viewMode}`}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                className="px-6 py-12 text-center text-sm text-[var(--muted)]"
-              >
+              <div className="px-6 py-12 text-center text-sm text-muted-foreground">
                 {viewMode === "archived"
                   ? "ยังไม่มีข้อสอบในคลังเก็บ"
                   : "ไม่พบข้อสอบที่ตรงกับคำค้นหา"}
-              </motion.div>
+              </div>
             ) : (
               filtered.map((exam, idx) => {
                 const prog = progressMap[exam.slug];
@@ -494,201 +311,184 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                 return (
                   <motion.article
                     key={exam.slug}
-                    layout="position"
-                    initial={{ opacity: 0, y: 10 }}
+                    initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.985 }}
                     transition={{
-                      duration: 0.28,
-                      delay: Math.min(idx, 7) * 0.035,
+                      duration: 0.2,
+                      delay: Math.min(idx, 6) * 0.025,
                       ease: EASE_OUT,
-                      layout: SPRING_SNAPPY,
                     }}
-                    className="p-5 transition-colors duration-150 hover:bg-[var(--surface-subtle)] sm:px-6 sm:py-6"
+                    className="p-5 transition-colors duration-150 hover:bg-muted/35 sm:px-6 sm:py-6"
                   >
-                    {/* Row 1: Index + Title (left) | Aligned Date (right) */}
-                    <div className="mb-2 flex items-start justify-between gap-6">
-                      <div className="flex min-w-0 items-baseline gap-3">
-                        <span className="font-mono-tabular hidden w-6 shrink-0 text-xs text-[var(--muted)] sm:inline">
-                          {String(idx + 1).padStart(2, "0")}
-                        </span>
-                        <h2 className="m-0 text-base font-medium leading-snug text-[var(--ink)]">
-                          <Link
-                            href={`/exams/${exam.slug}`}
-                            className="text-[var(--ink)] no-underline transition-colors duration-150 hover:text-[var(--accent)]"
-                          >
-                            {exam.title}
-                          </Link>
-                        </h2>
-                      </div>
-
-                      <time
-                        dateTime={exam.date}
-                        className="font-mono-tabular shrink-0 pt-0.5 text-xs text-[var(--muted)]"
-                      >
-                        {exam.date}
-                      </time>
-                    </div>
-
-                    {/* Row 2: Quiet inline metadata + expiry/archive status + progress */}
-                    <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-[var(--secondary)] sm:pl-9">
-                      {metaParts.map((part, i) => (
-                        <React.Fragment key={i}>
-                          {i > 0 && (
-                            <span
-                              aria-hidden="true"
-                              className="text-[var(--muted)]"
-                            >
-                              ·
-                            </span>
-                          )}
-                          <span>{part}</span>
-                        </React.Fragment>
-                      ))}
-
-                      {!exam.isArchived && exam.expiresAt && (
-                        <span className="inline-flex items-center gap-1.5 pl-1 font-mono-tabular text-xs text-[var(--warn)]">
-                          <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>หมดอายุ {exam.expiresAt.slice(0, 10)}</span>
-                        </span>
-                      )}
-
-                      {exam.isArchived && (
-                        <span className="inline-flex items-center gap-1.5 pl-1 text-xs text-[var(--muted)]">
-                          <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>เฉพาะทำบนเว็บ · ลบ PDF ถาวรแล้ว</span>
-                        </span>
-                      )}
-
-                      {prog && (
-                        <span className="inline-flex items-center gap-2 pl-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-1 w-12 overflow-hidden rounded-sm bg-[var(--surface)]"
-                          >
-                            <motion.span
-                              initial={{ scaleX: 0 }}
-                              animate={{ scaleX: prog.ratio }}
-                              transition={{
-                                duration: 0.55,
-                                delay: 0.15,
-                                ease: EASE_OUT,
-                              }}
-                              className="block h-full origin-left bg-[var(--accent)]"
-                            />
+                      {/* Row 1: Index + Title + Mode Pill | Date */}
+                      <div className="mb-2 flex items-start justify-between gap-4">
+                        <div className="flex min-w-0 items-baseline gap-3">
+                          <span className="font-mono-tabular hidden w-6 shrink-0 text-xs font-medium text-muted-foreground sm:inline">
+                            {String(idx + 1).padStart(2, "0")}
                           </span>
-                          <span className="font-mono-tabular text-xs font-medium text-[var(--accent)]">
-                            {prog.label}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Row 3: Primary spring button + PDF links (hidden permanently once archived) */}
-                    <div className="flex flex-wrap items-center gap-4 sm:pl-9">
-                      <motion.div
-                        whileHover={{ y: -1 }}
-                        whileTap={{ scale: 0.97 }}
-                        transition={SPRING_SNAPPY}
-                      >
-                        <Link
-                          href={`/exams/${exam.slug}`}
-                          className="group inline-flex h-9 items-center gap-2 rounded-lg bg-[var(--ink)] px-4 text-sm font-medium text-white no-underline transition-colors duration-150 hover:bg-[var(--accent)]"
-                        >
-                          <span>ทำข้อสอบ</span>
-                          <ArrowRight
-                            className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
-                            strokeWidth={1.5}
-                          />
-                        </Link>
-                      </motion.div>
-
-                      {!exam.isArchived && (
-                        <div className="flex items-center gap-4">
-                          {exam.examPdfUrl && (
-                            <a
-                              href={exam.examPdfUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex h-9 items-center gap-2 text-sm text-[var(--secondary)] no-underline transition-colors duration-150 hover:text-[var(--accent)]"
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            <h2 className="m-0 text-base font-semibold leading-snug text-foreground">
+                              <Link
+                                href={`/exams/${exam.slug}`}
+                                className="text-foreground no-underline transition-colors duration-150 hover:text-primary"
+                              >
+                                {exam.title}
+                              </Link>
+                            </h2>
+                            <Badge
+                              variant="outline"
+                              className="font-mono-tabular h-5 shrink-0 whitespace-nowrap rounded px-1.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"
                             >
-                              <FileText
-                                className="h-4 w-4 text-[var(--muted)]"
-                                strokeWidth={1.5}
-                              />
-                              <span>ข้อสอบ PDF</span>
-                            </a>
-                          )}
-                          {exam.solutionsPdfUrl && (
-                            <a
-                              href={exam.solutionsPdfUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex h-9 items-center gap-2 text-sm text-[var(--secondary)] no-underline transition-colors duration-150 hover:text-[var(--accent)]"
-                            >
-                              <BookOpen
-                                className="h-4 w-4 text-[var(--muted)]"
-                                strokeWidth={1.5}
-                              />
-                              <span>เฉลย PDF</span>
-                            </a>
-                          )}
+                              {getModeBadgeLabel(exam.mode)}
+                            </Badge>
+                          </div>
                         </div>
-                      )}
-                    </div>
 
-                    {/* Inline Manage Expiry / Archive Controls */}
-                    {manageOpen && !exam.isArchived && (
-                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-3 sm:ml-9">
-                        <Calendar
-                          className="h-4 w-4 text-[var(--muted)]"
-                          strokeWidth={1.5}
-                        />
-                        <label
-                          htmlFor={`exp-${exam.slug}`}
-                          className="text-xs text-[var(--secondary)]"
+                        <time
+                          dateTime={exam.date}
+                          className="font-mono-tabular shrink-0 pt-0.5 text-xs text-muted-foreground"
                         >
-                          วันหมดอายุ:
-                        </label>
-                        <input
-                          id={`exp-${exam.slug}`}
-                          type="date"
-                          value={draftDates[exam.slug] || ""}
-                          onChange={(e) =>
-                            setDraftDates((prev) => ({
-                              ...prev,
-                              [exam.slug]: e.target.value,
-                            }))
-                          }
-                          className="font-mono-tabular h-8 rounded-md border border-[var(--border)] bg-[var(--paper)] px-2 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
-                        />
-                        <button
-                          type="button"
-                          disabled={busySlug === exam.slug}
-                          onClick={() => handleSaveExpiry(exam.slug)}
-                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)] transition-colors duration-150 hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>บันทึก</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busySlug === exam.slug}
-                          onClick={() => handleArchiveNow(exam)}
-                          className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--err-border)] bg-[var(--err-bg)] px-2.5 text-xs font-medium text-[var(--err)] transition-colors duration-150 hover:bg-[var(--err)] hover:text-white disabled:opacity-50"
-                        >
-                          <Archive className="h-3.5 w-3.5" strokeWidth={1.5} />
-                          <span>ย้ายเข้าคลังเก็บ (ลบ PDF ถาวร)</span>
-                        </button>
+                          {exam.date}
+                        </time>
                       </div>
-                    )}
+
+                      {/* Row 2: Subject / Level / Format metadata + status */}
+                      <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground sm:pl-9">
+                        {metaParts.map((part, i) => (
+                          <React.Fragment key={i}>
+                            {i > 0 && (
+                              <span
+                                aria-hidden="true"
+                                className="text-muted-foreground/70"
+                              >
+                                ·
+                              </span>
+                            )}
+                            <span>{part}</span>
+                          </React.Fragment>
+                        ))}
+
+                        {!exam.isArchived && exam.expiresAt && (
+                          <Badge
+                            variant="outline"
+                            className="ml-1 gap-1.5 whitespace-nowrap border-[var(--warn-border)] bg-[var(--warn-bg)] font-mono-tabular text-[var(--warn)]"
+                          >
+                            <Clock
+                              className="h-3 w-3"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>หมดอายุ {exam.expiresAt.slice(0, 10)}</span>
+                          </Badge>
+                        )}
+
+                        {exam.isArchived && (
+                          <Badge
+                            variant="secondary"
+                            className="ml-1 gap-1.5 whitespace-nowrap text-muted-foreground"
+                          >
+                            <Archive
+                              className="h-3 w-3"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>เฉพาะทำบนเว็บ · ลบ PDF ถาวรแล้ว</span>
+                          </Badge>
+                        )}
+                      </div>
+
+                      {/* Row 3: Resume/Start CTA + Progress + PDF Links */}
+                      <div className="flex flex-wrap items-center gap-3 sm:pl-9">
+                        <motion.div
+                          whileHover={{ y: -1 }}
+                          whileTap={{ scale: 0.97 }}
+                          transition={SPRING_SNAPPY}
+                        >
+                          <Button size="sm" asChild className="group h-9 gap-2 px-4">
+                            <Link href={`/exams/${exam.slug}`}>
+                              <span>{prog ? "ทำต่อ" : "ทำข้อสอบ"}</span>
+                              <ArrowRight
+                                className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </Button>
+                        </motion.div>
+
+                        {prog && (
+                          <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
+                            <Progress
+                              value={prog.ratio * 100}
+                              className="h-1.5 w-14"
+                            />
+                            <span className="font-mono-tabular whitespace-nowrap text-xs font-medium text-primary">
+                              {prog.label}
+                            </span>
+                          </div>
+                        )}
+
+                        {!exam.isArchived && (
+                          <div className="flex items-center gap-1 sm:ml-auto">
+                            {exam.examPdfUrl && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                asChild
+                                className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-primary"
+                              >
+                                <a
+                                  href={exam.examPdfUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <FileText
+                                    className="h-4 w-4"
+                                    strokeWidth={1.5}
+                                    aria-hidden="true"
+                                  />
+                                  <span>ข้อสอบ PDF</span>
+                                </a>
+                              </Button>
+                            )}
+                            {exam.solutionsPdfUrl && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                asChild
+                                className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-primary"
+                              >
+                                <a
+                                  href={exam.solutionsPdfUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  <BookOpen
+                                    className="h-4 w-4"
+                                    strokeWidth={1.5}
+                                    aria-hidden="true"
+                                  />
+                                  <span>เฉลย PDF</span>
+                                </a>
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
                   </motion.article>
                 );
               })
             )}
-          </AnimatePresence>
-        </div>
+          </div>
+        </Card>
       </motion.section>
+
+      <ExamAdminDialog
+        open={manageOpen}
+        onOpenChange={setManageOpen}
+        exams={exams}
+        onExamUpdated={handleExamUpdated}
+      />
     </main>
   );
 }

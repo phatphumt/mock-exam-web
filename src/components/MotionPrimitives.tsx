@@ -71,7 +71,7 @@ export function AnimatedScoreRing({
           cy="24"
           r={r}
           fill="none"
-          stroke="rgba(17, 24, 39, 0.1)"
+          stroke="var(--border)"
           strokeWidth="3.5"
         />
         <motion.circle
@@ -79,7 +79,7 @@ export function AnimatedScoreRing({
           cy="24"
           r={r}
           fill="none"
-          stroke={isHigh ? "var(--ok)" : "var(--accent)"}
+          stroke={isHigh ? "var(--ok)" : "var(--primary)"}
           strokeWidth="3.5"
           strokeLinecap="round"
           strokeDasharray={c}
@@ -98,7 +98,7 @@ export function AnimatedScoreRing({
       >
         <motion.path
           d="M5 13l4 4L19 7"
-          stroke={isHigh ? "var(--ok)" : "var(--accent)"}
+          stroke={isHigh ? "var(--ok)" : "var(--primary)"}
           strokeWidth="2.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -112,18 +112,18 @@ export function AnimatedScoreRing({
 }
 
 const BURST_PARTICLES = [
-  { x: -72, y: -44, rot: -35, color: "#1e3a5f", size: 7, delay: 0.02 },
-  { x: -46, y: -68, rot: 25, color: "#15803d", size: 6, delay: 0.05 },
-  { x: -18, y: -74, rot: -15, color: "#d97706", size: 7, delay: 0.03 },
-  { x: 16, y: -76, rot: 40, color: "#0284c7", size: 6, delay: 0.06 },
-  { x: 48, y: -64, rot: -30, color: "#15803d", size: 8, delay: 0.04 },
-  { x: 76, y: -40, rot: 20, color: "#1e3a5f", size: 6, delay: 0.02 },
-  { x: -84, y: -12, rot: -50, color: "#d97706", size: 6, delay: 0.07 },
-  { x: 86, y: -8, rot: 45, color: "#0284c7", size: 7, delay: 0.05 },
-  { x: -58, y: 24, rot: 30, color: "#15803d", size: 5, delay: 0.08 },
-  { x: 60, y: 26, rot: -25, color: "#d97706", size: 6, delay: 0.06 },
-  { x: -30, y: -46, rot: 15, color: "#0284c7", size: 5, delay: 0.09 },
-  { x: 32, y: -48, rot: -20, color: "#1e3a5f", size: 5, delay: 0.08 },
+  { x: -72, y: -44, rot: -35, color: "#18345c", size: 7, delay: 0.02 },
+  { x: -46, y: -68, rot: 25, color: "#146c38", size: 6, delay: 0.05 },
+  { x: -18, y: -74, rot: -15, color: "#b45309", size: 7, delay: 0.03 },
+  { x: 16, y: -76, rot: 40, color: "#2563eb", size: 6, delay: 0.06 },
+  { x: 48, y: -64, rot: -30, color: "#146c38", size: 8, delay: 0.04 },
+  { x: 76, y: -40, rot: 20, color: "#18345c", size: 6, delay: 0.02 },
+  { x: -84, y: -12, rot: -50, color: "#b45309", size: 6, delay: 0.07 },
+  { x: 86, y: -8, rot: 45, color: "#2563eb", size: 7, delay: 0.05 },
+  { x: -58, y: 24, rot: 30, color: "#146c38", size: 5, delay: 0.08 },
+  { x: 60, y: 26, rot: -25, color: "#b45309", size: 6, delay: 0.06 },
+  { x: -30, y: -46, rot: 15, color: "#2563eb", size: 5, delay: 0.09 },
+  { x: 32, y: -48, rot: -20, color: "#18345c", size: 5, delay: 0.08 },
 ];
 
 export function CelebrationBurst({ active }: { active: boolean }) {
