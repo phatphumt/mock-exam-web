@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
+import { AnimatePresence, animate, m, useMotionValue } from "motion/react";
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
@@ -74,7 +74,7 @@ export function AnimatedScoreRing({
           stroke="var(--border)"
           strokeWidth="3.5"
         />
-        <motion.circle
+        <m.circle
           cx="24"
           cy="24"
           r={r}
@@ -88,7 +88,7 @@ export function AnimatedScoreRing({
           transition={{ duration: 0.85, ease: EASE_OUT }}
         />
       </svg>
-      <motion.svg
+      <m.svg
         width="20"
         height="20"
         viewBox="0 0 24 24"
@@ -96,7 +96,7 @@ export function AnimatedScoreRing({
         className="absolute"
         aria-hidden="true"
       >
-        <motion.path
+        <m.path
           d="M5 13l4 4L19 7"
           stroke={isHigh ? "var(--ok)" : "var(--primary)"}
           strokeWidth="2.2"
@@ -106,7 +106,7 @@ export function AnimatedScoreRing({
           animate={{ pathLength: 1, opacity: 1 }}
           transition={{ delay: 0.28, duration: 0.4, ease: EASE_OUT }}
         />
-      </motion.svg>
+      </m.svg>
     </div>
   );
 }
@@ -134,7 +134,7 @@ export function CelebrationBurst({ active }: { active: boolean }) {
       className="pointer-events-none absolute left-10 top-10 z-10 h-0 w-0 overflow-visible"
     >
       {BURST_PARTICLES.map((p, i) => (
-        <motion.span
+        <m.span
           key={i}
           initial={{ x: 0, y: 0, scale: 0, rotate: 0, opacity: 1 }}
           animate={{
@@ -172,7 +172,7 @@ export function AnimatedAccordion({
   return (
     <AnimatePresence initial={false}>
       {open && (
-        <motion.div
+        <m.div
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
@@ -180,7 +180,7 @@ export function AnimatedAccordion({
           className="overflow-hidden"
         >
           {children}
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

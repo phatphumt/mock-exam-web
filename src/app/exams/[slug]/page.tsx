@@ -1,10 +1,15 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import "katex/dist/katex.min.css";
 import { getExamBySlug, listExams } from "@/lib/exam-service";
+import { prerenderExamMath } from "@/lib/render-katex";
 import { ExamRunner } from "@/components/ExamRunner";
 
 export const revalidate = 3600;
 export const preferredRegion = "sin1";
+
+const getCachedExam = cache((slug: string) => getExamBySlug(slug));
 
 export async function generateStaticParams() {
   try {
@@ -21,7 +26,7 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const exam = await getExamBySlug(slug);
+  const exam = await getCachedExam(slug);
   if (!exam) return { title: "Exam Not Found" };
   return {
     title: `${exam.title} | phatphummock888`,
@@ -31,7 +36,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function ExamPage({ params }: PageProps) {
   const { slug } = await params;
-  const exam = await getExamBySlug(slug);
+  const exam = await getCachedExam(slug);
   if (!exam) notFound();
-  return <ExamRunner exam={exam} />;
+  const renderedExam = prerenderExamMath(exam);
+  return <ExamRunner exam={renderedExam} />;
 }

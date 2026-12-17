@@ -27,7 +27,15 @@ export async function GET(request: Request, context: RouteContext) {
       if (!meta) {
         return NextResponse.json({ error: "Exam not found" }, { status: 404 });
       }
-      return NextResponse.json({ exam: meta });
+      return NextResponse.json(
+        { exam: meta },
+        {
+          headers: {
+            // Lets the PDF middleware gate hit the CDN instead of the DB on every request
+            "Cache-Control": "public, s-maxage=60, stale-while-revalidate=600",
+          },
+        }
+      );
     }
     const exam = await getExamBySlug(slug);
     if (!exam) {

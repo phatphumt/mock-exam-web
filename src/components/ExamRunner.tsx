@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import dynamic from "next/dynamic";
+import { AnimatePresence, m } from "motion/react";
 import {
   Archive,
   Check,
@@ -23,7 +24,9 @@ import {
   getChoiceLabels,
   getIboTable,
   getMcqAnswer,
+  getPart1AnswerSig,
   getPart1Status,
+  getPart2AnswerSig,
   getPart2Status,
   isDecimalScaleExam,
   type AnswerMap,
@@ -74,12 +77,23 @@ import {
 import { ExamTopBar } from "./exam/ExamTopBar";
 import { QuestionNavigator } from "./exam/QuestionNavigator";
 import { ReviewToolbar } from "./exam/ReviewToolbar";
-import { SplitWorkspace } from "./exam/SplitWorkspace";
 import {
   formatSelectOption,
   getExamUiStrings,
   type ExamUiStrings,
 } from "./exam/exam-ui";
+
+const SplitWorkspace = dynamic(
+  () => import("./exam/SplitWorkspace").then((mod) => mod.SplitWorkspace),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[calc(100vh-56px)] items-center justify-center text-sm text-muted-foreground">
+        Loading workspace...
+      </div>
+    ),
+  }
+);
 
 interface ExamRunnerProps {
   exam: ExamDetail;
@@ -457,6 +471,13 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
     writeUiPrefs({ checkerWidth: width });
   }, []);
 
+  const toggleSolution = useCallback((key: string) => {
+    setOpenSolutions((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }, []);
+
   const progressRatio =
     summary.totalItems > 0
       ? Math.min(1, summary.doneItems / summary.totalItems)
@@ -541,7 +562,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
           <div className="mx-auto flex max-w-[1064px] items-start gap-7 px-4 pb-28 pt-6 sm:px-6 sm:pt-8">
             <main id="main-content" className="mx-auto min-w-0 w-full max-w-[768px] flex-1 xl:mx-0">
               {/* Exam Header Sheet */}
-              <motion.section
+              <m.section
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.32, ease: EASE_OUT }}
@@ -587,12 +608,12 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                     />
                   )}
                 </Card>
-              </motion.section>
+              </m.section>
 
               {/* Animated Score Banner + Review Toolbar */}
               <AnimatePresence>
                 {graded && (
-                  <motion.section
+                  <m.section
                     key={`score-${gradeCount}`}
                     initial={{ opacity: 0, y: -12, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -647,7 +668,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         UI={UI}
                       />
                     </Card>
-                  </motion.section>
+                  </m.section>
                 )}
               </AnimatePresence>
 
@@ -776,7 +797,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
 
                   {/* Part 1 Questions */}
                   <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
+                    <m.div
                       key={`page-${currentPage}-${pageSize}-${reviewFilter}`}
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
@@ -784,34 +805,34 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                       transition={{ duration: 0.22, ease: EASE_OUT }}
                       className="space-y-4"
                     >
-                      {visiblePart1.map((q, idx) => (
-                        <Part1Card
-                          key={q.id}
-                          index={idx}
-                          exam={exam}
-                          q={q}
-                          answers={answers}
-                          flagged={Boolean(flags[`p1_${q.num}`])}
-                          graded={graded}
-                          reviewLocked={reviewLocked}
-                          isEn={isEn}
-                          isDecimal={isDecimal}
-                          iboTable={iboTable}
-                          UI={UI}
-                          solOpen={Boolean(openSolutions[`p1_${q.num}`])}
-                          onToggleFlag={() => toggleFlag(`p1_${q.num}`)}
-                          onToggleSol={() =>
-                            setOpenSolutions((prev) => ({
-                              ...prev,
-                              [`p1_${q.num}`]: !prev[`p1_${q.num}`],
-                            }))
-                          }
-                          onToggleMcq={toggleMcq}
-                          onToggleMtf={toggleMtf}
-                          renderDiagram={renderDiagram}
-                        />
-                      ))}
-                    </motion.div>
+                      {visiblePart1.map((q, idx) => {
+                        const flagKey = `p1_${q.num}`;
+                        return (
+                          <Part1Card
+                            key={q.id}
+                            index={idx}
+                            exam={exam}
+                            q={q}
+                            answers={answers}
+                            answerSig={getPart1AnswerSig(exam, q, answers)}
+                            flagKey={flagKey}
+                            flagged={Boolean(flags[flagKey])}
+                            graded={graded}
+                            reviewLocked={reviewLocked}
+                            isEn={isEn}
+                            isDecimal={isDecimal}
+                            iboTable={iboTable}
+                            UI={UI}
+                            solOpen={Boolean(openSolutions[flagKey])}
+                            onToggleFlag={toggleFlag}
+                            onToggleSol={toggleSolution}
+                            onToggleMcq={toggleMcq}
+                            onToggleMtf={toggleMtf}
+                            renderDiagram={renderDiagram}
+                          />
+                        );
+                      })}
+                    </m.div>
                   </AnimatePresence>
 
                   {/* Part 2 Section */}
@@ -826,30 +847,30 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         </span>
                       </div>
                       <div className="space-y-4">
-                        {visiblePart2.map((p, idx) => (
-                          <Part2Card
-                            key={p.id}
-                            index={idx}
-                            p={p}
-                            answers={answers}
-                            flagged={Boolean(flags[`p2_${p.id}`])}
-                            graded={graded}
-                            reviewLocked={reviewLocked}
-                            isEn={isEn}
-                            resetCount={resetCount}
-                            UI={UI}
-                            solOpen={Boolean(openSolutions[`p2_${p.id}`])}
-                            onToggleFlag={() => toggleFlag(`p2_${p.id}`)}
-                            onToggleSol={() =>
-                              setOpenSolutions((prev) => ({
-                                ...prev,
-                                [`p2_${p.id}`]: !prev[`p2_${p.id}`],
-                              }))
-                            }
-                            onChangeField={setPart2Val}
-                            renderDiagram={renderDiagram}
-                          />
-                        ))}
+                        {visiblePart2.map((p, idx) => {
+                          const flagKey = `p2_${p.id}`;
+                          return (
+                            <Part2Card
+                              key={p.id}
+                              index={idx}
+                              p={p}
+                              answers={answers}
+                              answerSig={getPart2AnswerSig(p, answers)}
+                              flagKey={flagKey}
+                              flagged={Boolean(flags[flagKey])}
+                              graded={graded}
+                              reviewLocked={reviewLocked}
+                              isEn={isEn}
+                              resetCount={resetCount}
+                              UI={UI}
+                              solOpen={Boolean(openSolutions[flagKey])}
+                              onToggleFlag={toggleFlag}
+                              onToggleSol={toggleSolution}
+                              onChangeField={setPart2Val}
+                              renderDiagram={renderDiagram}
+                            />
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -981,7 +1002,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                       <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                       <span className="hidden sm:inline">{UI.reset}</span>
                     </Button>
-                    <motion.div
+                    <m.div
                       whileHover={{ y: -1 }}
                       whileTap={{ scale: 0.96 }}
                       transition={SPRING_SNAPPY}
@@ -995,7 +1016,7 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
                         <Check className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                         <span>{UI.check}</span>
                       </Button>
-                    </motion.div>
+                    </m.div>
                   </>
                 )}
               </div>
@@ -1048,43 +1069,46 @@ export function ExamRunner({ exam }: ExamRunnerProps) {
   );
 }
 
-const Part1Card = React.memo(function Part1Card({
-  index,
-  exam,
-  q,
-  answers,
-  flagged,
-  graded,
-  reviewLocked,
-  isEn,
-  isDecimal,
-  iboTable,
-  UI,
-  solOpen,
-  onToggleFlag,
-  onToggleSol,
-  onToggleMcq,
-  onToggleMtf,
-  renderDiagram,
-}: {
-  index: number;
-  exam: ExamDetail;
-  q: Part1Question;
-  answers: AnswerMap;
-  flagged: boolean;
-  graded: boolean;
-  reviewLocked: boolean;
-  isEn: boolean;
-  isDecimal: boolean;
-  iboTable: Record<number, number>;
-  UI: ExamUiStrings;
-  solOpen: boolean;
-  onToggleFlag: () => void;
-  onToggleSol: () => void;
-  onToggleMcq: (num: number, val: string | number) => void;
-  onToggleMtf: (num: number, label: string, val: "T" | "F") => void;
-  renderDiagram: (item: { svg?: string; diagram?: string }) => React.ReactNode;
-}) {
+const Part1Card = React.memo(
+  function Part1Card({
+    index,
+    exam,
+    q,
+    answers,
+    flagKey,
+    flagged,
+    graded,
+    reviewLocked,
+    isEn,
+    isDecimal,
+    UI,
+    solOpen,
+    onToggleFlag,
+    onToggleSol,
+    onToggleMcq,
+    onToggleMtf,
+    renderDiagram,
+  }: {
+    index: number;
+    exam: ExamDetail;
+    q: Part1Question;
+    answers: AnswerMap;
+    answerSig: string;
+    flagKey: string;
+    flagged: boolean;
+    graded: boolean;
+    reviewLocked: boolean;
+    isEn: boolean;
+    isDecimal: boolean;
+    iboTable: Record<number, number>;
+    UI: ExamUiStrings;
+    solOpen: boolean;
+    onToggleFlag: (key: string) => void;
+    onToggleSol: (key: string) => void;
+    onToggleMcq: (num: number, val: string | number) => void;
+    onToggleMtf: (num: number, label: string, val: "T" | "F") => void;
+    renderDiagram: (item: { svg?: string; diagram?: string }) => React.ReactNode;
+  }) {
   const paddedNum = String(q.num).padStart(2, "0");
   const statusInfo = getPart1Status(exam, q, answers);
 
@@ -1136,7 +1160,7 @@ const Part1Card = React.memo(function Part1Card({
   const pickedMcq = getMcqAnswer(answers, q.num);
 
   return (
-    <motion.section
+    <m.section
       id={`q-card-${q.num}`}
       initial={index < 8 ? { opacity: 0, y: 10 } : false}
       animate={{ opacity: 1, y: 0 }}
@@ -1145,7 +1169,7 @@ const Part1Card = React.memo(function Part1Card({
         delay: Math.min(index, 7) * 0.03,
         ease: EASE_OUT,
       }}
-      className="scroll-mt-20"
+      className="cv-card scroll-mt-20"
     >
       <Card
         className={cn(
@@ -1162,7 +1186,7 @@ const Part1Card = React.memo(function Part1Card({
               type="button"
               aria-pressed={flagged}
               aria-label={`${UI.flagLabel} ${q.num}`}
-              onClick={onToggleFlag}
+              onClick={() => onToggleFlag(flagKey)}
               className={cn(
                 "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
                 flagged
@@ -1178,7 +1202,7 @@ const Part1Card = React.memo(function Part1Card({
             </button>
           </div>
 
-          <motion.div
+          <m.div
             key={statusText}
             initial={graded ? { opacity: 0, y: -4 } : false}
             animate={{ opacity: 1, y: 0 }}
@@ -1193,7 +1217,7 @@ const Part1Card = React.memo(function Part1Card({
             >
               {statusText}
             </Badge>
-          </motion.div>
+          </m.div>
         </div>
 
         <RichContent html={q.stem} className="mb-4 text-foreground" />
@@ -1238,7 +1262,7 @@ const Part1Card = React.memo(function Part1Card({
                     <div className="min-w-0 flex-1">
                       <RichContent html={s.html} />
                       {graded && !isOk && (
-                        <motion.div
+                        <m.div
                           initial={{ opacity: 0, y: -3 }}
                           animate={{ opacity: 1, y: 0 }}
                           className="mt-1 text-xs font-medium text-[var(--err)]"
@@ -1251,13 +1275,13 @@ const Part1Card = React.memo(function Part1Card({
                             : isEn
                               ? "False (F)"
                               : "ผิด (F)"}
-                        </motion.div>
+                        </m.div>
                       )}
                     </div>
                     <div
                       role="group"
                       aria-label={`Q${q.num} ${s.label}`}
-                      className="relative flex shrink-0 overflow-hidden rounded-md border border-border bg-card p-0.5"
+                      className="relative flex shrink-0 gap-0.5 overflow-hidden rounded-md border border-border bg-card p-0.5"
                     >
                       {(["T", "F"] as const).map((opt) => {
                         const active = chosen === opt;
@@ -1271,18 +1295,11 @@ const Part1Card = React.memo(function Part1Card({
                             className={cn(
                               "font-mono-tabular relative h-8 w-9 cursor-pointer rounded text-xs font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-100",
                               active
-                                ? "text-primary-foreground"
-                                : "text-muted-foreground hover:text-foreground"
+                                ? "bg-primary text-primary-foreground"
+                                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
                             )}
                           >
-                            {active && (
-                              <motion.span
-                                layoutId={`tf-thumb-${q.num}-${s.label}`}
-                                transition={SPRING_SNAPPY}
-                                className="absolute inset-0 rounded bg-primary"
-                              />
-                            )}
-                            <span className="relative z-10">{opt}</span>
+                            {opt}
                           </button>
                         );
                       })}
@@ -1312,7 +1329,7 @@ const Part1Card = React.memo(function Part1Card({
                 cls = "border-primary bg-accent";
               }
               return (
-                <motion.button
+                <m.button
                   key={idx}
                   type="button"
                   disabled={reviewLocked}
@@ -1325,7 +1342,7 @@ const Part1Card = React.memo(function Part1Card({
                     cls
                   )}
                 >
-                  <motion.span
+                  <m.span
                     animate={{ scale: selected ? [1, 1.14, 1] : 1 }}
                     transition={SPRING_SNAPPY}
                     className={cn(
@@ -1336,9 +1353,9 @@ const Part1Card = React.memo(function Part1Card({
                     )}
                   >
                     {badgeVal}
-                  </motion.span>
+                  </m.span>
                   <RichContent html={txt} inline className="min-w-0 flex-1" />
-                </motion.button>
+                </m.button>
               );
             })}
           </div>
@@ -1352,7 +1369,7 @@ const Part1Card = React.memo(function Part1Card({
               variant="link"
               size="sm"
               aria-expanded={solOpen}
-              onClick={onToggleSol}
+              onClick={() => onToggleSol(flagKey)}
               className="h-auto gap-2 px-0 text-xs"
             >
               {solOpen ? (
@@ -1417,41 +1434,54 @@ const Part1Card = React.memo(function Part1Card({
           </div>
         )}
       </Card>
-    </motion.section>
+    </m.section>
   );
-});
+  },
+  (prev, next) =>
+    prev.answerSig === next.answerSig &&
+    prev.flagged === next.flagged &&
+    prev.graded === next.graded &&
+    prev.reviewLocked === next.reviewLocked &&
+    prev.solOpen === next.solOpen &&
+    prev.q === next.q &&
+    prev.UI === next.UI
+);
 
-const Part2Card = React.memo(function Part2Card({
-  index,
-  p,
-  answers,
-  flagged,
-  graded,
-  reviewLocked,
-  isEn,
-  resetCount,
-  UI,
-  solOpen,
-  onToggleFlag,
-  onToggleSol,
-  onChangeField,
-  renderDiagram,
-}: {
-  index: number;
-  p: Part2Problem;
-  answers: AnswerMap;
-  flagged: boolean;
-  graded: boolean;
-  reviewLocked: boolean;
-  isEn: boolean;
-  resetCount: number;
-  UI: ExamUiStrings;
-  solOpen: boolean;
-  onToggleFlag: () => void;
-  onToggleSol: () => void;
-  onChangeField: (fieldId: string, val: string) => void;
-  renderDiagram: (item: { svg?: string; diagram?: string }) => React.ReactNode;
-}) {
+const Part2Card = React.memo(
+  function Part2Card({
+    index,
+    p,
+    answers,
+    flagKey,
+    flagged,
+    graded,
+    reviewLocked,
+    isEn,
+    resetCount,
+    UI,
+    solOpen,
+    onToggleFlag,
+    onToggleSol,
+    onChangeField,
+    renderDiagram,
+  }: {
+    index: number;
+    p: Part2Problem;
+    answers: AnswerMap;
+    answerSig: string;
+    flagKey: string;
+    flagged: boolean;
+    graded: boolean;
+    reviewLocked: boolean;
+    isEn: boolean;
+    resetCount: number;
+    UI: ExamUiStrings;
+    solOpen: boolean;
+    onToggleFlag: (key: string) => void;
+    onToggleSol: (key: string) => void;
+    onChangeField: (fieldId: string, val: string) => void;
+    renderDiagram: (item: { svg?: string; diagram?: string }) => React.ReactNode;
+  }) {
   const statusInfo = getPart2Status(p, answers);
 
   let cardRing = "";
@@ -1462,7 +1492,7 @@ const Part2Card = React.memo(function Part2Card({
   }
 
   return (
-    <motion.section
+    <m.section
       id={`p2-card-${p.id}`}
       initial={index < 8 ? { opacity: 0, y: 10 } : false}
       animate={{ opacity: 1, y: 0 }}
@@ -1471,7 +1501,7 @@ const Part2Card = React.memo(function Part2Card({
         delay: Math.min(index, 7) * 0.03,
         ease: EASE_OUT,
       }}
-      className="scroll-mt-20"
+      className="cv-card scroll-mt-20"
     >
       <Card
         className={cn(
@@ -1488,7 +1518,7 @@ const Part2Card = React.memo(function Part2Card({
               type="button"
               aria-pressed={flagged}
               aria-label={`${UI.flagLabel} ${p.title}`}
-              onClick={onToggleFlag}
+              onClick={() => onToggleFlag(flagKey)}
               className={cn(
                 "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
                 flagged
@@ -1593,7 +1623,7 @@ const Part2Card = React.memo(function Part2Card({
               variant="link"
               size="sm"
               aria-expanded={solOpen}
-              onClick={onToggleSol}
+              onClick={() => onToggleSol(flagKey)}
               className="h-auto gap-2 px-0 text-xs"
             >
               {solOpen ? (
@@ -1617,6 +1647,16 @@ const Part2Card = React.memo(function Part2Card({
           </div>
         )}
       </Card>
-    </motion.section>
+    </m.section>
   );
-});
+  },
+  (prev, next) =>
+    prev.answerSig === next.answerSig &&
+    prev.flagged === next.flagged &&
+    prev.graded === next.graded &&
+    prev.reviewLocked === next.reviewLocked &&
+    prev.solOpen === next.solOpen &&
+    prev.resetCount === next.resetCount &&
+    prev.p === next.p &&
+    prev.UI === next.UI
+);

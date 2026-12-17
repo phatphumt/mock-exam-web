@@ -176,6 +176,25 @@ export function getPart2Status(
   };
 }
 
+/** Compact string of only the answers that belong to one Part 1 question (for memo comparisons). */
+export function getPart1AnswerSig(
+  exam: ExamDetail,
+  q: Part1Question,
+  answers: AnswerMap
+): string {
+  if (exam.mode === "mtf") {
+    return (q.stmts || [])
+      .map((s) => String(answers[`${q.num}_${s.label}`] ?? ""))
+      .join("|");
+  }
+  return String(getMcqAnswer(answers, q.num) ?? "");
+}
+
+/** Compact string of only the answers that belong to one Part 2 problem (for memo comparisons). */
+export function getPart2AnswerSig(p: Part2Problem, answers: AnswerMap): string {
+  return p.fields.map((f) => String(answers[f.id] ?? "")).join("\u0001");
+}
+
 export function clearMissedAnswers(
   exam: ExamDetail,
   answers: AnswerMap

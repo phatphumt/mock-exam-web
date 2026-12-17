@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { motion } from "motion/react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { m } from "motion/react";
 import {
   Check,
   Columns2,
@@ -12,13 +12,15 @@ import {
   Grid2x2,
   RotateCcw,
 } from "lucide-react";
-import type { ExamDetail } from "@/lib/types";
+import type { ExamDetail, Part1Question, Part2Problem } from "@/lib/types";
 import {
   checkPart2Field,
   formatPts,
   getChoiceLabels,
   getMcqAnswer,
+  getPart1AnswerSig,
   getPart1Status,
+  getPart2AnswerSig,
   getPart2Status,
   type AnswerMap,
   type GradeSummary,
@@ -84,6 +86,532 @@ function matchesReviewFilter(
   if (filter === "flagged") return flagged;
   return status === filter;
 }
+
+interface OmrPart1RowProps {
+  exam: ExamDetail;
+  q: Part1Question;
+  answers: AnswerMap;
+  answerSig: string;
+  flagKey: string;
+  flagged: boolean;
+  graded: boolean;
+  reviewLocked: boolean;
+  isEn: boolean;
+  isDecimal: boolean;
+  isWideMtfGrid: boolean;
+  solOpen: boolean;
+  UI: ExamUiStrings;
+  onToggleFlag: (key: string) => void;
+  onToggleSol: (key: string) => void;
+  onToggleMcq: (num: number, val: string | number) => void;
+  onToggleMtf: (num: number, label: string, val: "T" | "F") => void;
+}
+
+const OmrMtfRow = React.memo(
+  function OmrMtfRow({
+    exam,
+    q,
+    answers,
+    flagKey,
+    flagged,
+    graded,
+    reviewLocked,
+    isEn,
+    isDecimal,
+    isWideMtfGrid,
+    solOpen,
+    UI,
+    onToggleFlag,
+    onToggleSol,
+    onToggleMtf,
+  }: Omit<OmrPart1RowProps, "onToggleMcq">) {
+    const stmts = q.stmts || [];
+    const res = getPart1Status(exam, q, answers);
+    const hasExp = stmts.some((s) => Boolean(s.expHtml));
+
+    return (
+      <div id={`omr-q-${q.num}`} className="cv-omr-row scroll-mt-2 py-3.5">
+        <div className="mb-2.5 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-tabular font-semibold text-foreground">
+              {String(q.num).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              aria-pressed={flagged}
+              aria-label={`${UI.flagLabel} ${q.num}`}
+              onClick={() => onToggleFlag(flagKey)}
+              className={cn(
+                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
+                flagged
+                  ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
+                  : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
+              )}
+            >
+              <Flag
+                className={cn("h-3.5 w-3.5", flagged && "fill-current")}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <span
+            className={cn(
+              "font-mono-tabular font-medium",
+              !graded
+                ? "text-muted-foreground"
+                : res.status === "correct"
+                  ? "text-[var(--ok)]"
+                  : res.status === "partial"
+                    ? "text-[var(--warn)]"
+                    : "text-[var(--err)]"
+            )}
+          >
+            {graded
+              ? `+${formatPts(res.earned, isDecimal)} (${res.correctCount}/${stmts.length})`
+              : `${formatPts(res.max, isDecimal)} ${UI.ptsUnit}`}
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "grid gap-2",
+            isWideMtfGrid ? "grid-cols-4" : "grid-cols-2"
+          )}
+        >
+          {stmts.map((s) => {
+            const chosen = answers[`${q.num}_${s.label}`];
+            const isOk = chosen === s.key;
+            return (
+              <div
+                key={s.label}
+                className={cn(
+                  "rounded-lg border p-1.5 text-center",
+                  !graded
+                    ? "border-border bg-muted/40"
+                    : isOk
+                      ? "border-[var(--ok-border)] bg-[var(--ok-bg)]"
+                      : "border-[var(--err-border)] bg-[var(--err-bg)]"
+                )}
+              >
+                <div className="font-mono-tabular mb-1 text-[11px] font-medium text-muted-foreground">
+                  {s.label}
+                </div>
+                <div className="flex gap-1">
+                  {(["T", "F"] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      disabled={reviewLocked}
+                      aria-pressed={chosen === opt}
+                      aria-label={`Q${q.num} ${s.label} ${opt}`}
+                      onClick={() => onToggleMtf(q.num, s.label, opt)}
+                      className={cn(
+                        "font-mono-tabular h-8 flex-1 cursor-pointer rounded border text-xs font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-100",
+                        chosen === opt
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground hover:border-primary/60"
+                      )}
+                    >
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                {graded && (
+                  <div
+                    className={cn(
+                      "font-mono-tabular mt-1 text-[11px] font-medium",
+                      isOk ? "text-[var(--ok)]" : "text-[var(--err)]"
+                    )}
+                  >
+                    {isOk
+                      ? isEn
+                        ? "OK"
+                        : "ถูก"
+                      : `${UI.keyPrefix}: ${s.key}`}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {graded && hasExp && (
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => onToggleSol(flagKey)}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              {solOpen ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{solOpen ? UI.hideSol : UI.showSol}</span>
+            </button>
+            <AnimatedAccordion open={solOpen}>
+              <div className="mt-2 space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+                {stmts.map((s) => (
+                  <div key={s.label} className="flex gap-2">
+                    <span className="font-mono-tabular shrink-0 font-semibold text-foreground">
+                      {s.label} ({s.key}):
+                    </span>
+                    <RichContent
+                      html={s.expHtml || ""}
+                      className="min-w-0 flex-1 text-muted-foreground"
+                    />
+                  </div>
+                ))}
+              </div>
+            </AnimatedAccordion>
+          </div>
+        )}
+      </div>
+    );
+  },
+  (prev, next) =>
+    prev.answerSig === next.answerSig &&
+    prev.flagged === next.flagged &&
+    prev.graded === next.graded &&
+    prev.reviewLocked === next.reviewLocked &&
+    prev.solOpen === next.solOpen &&
+    prev.isWideMtfGrid === next.isWideMtfGrid &&
+    prev.q === next.q &&
+    prev.UI === next.UI
+);
+
+const OmrMcqRow = React.memo(
+  function OmrMcqRow({
+    exam,
+    q,
+    answers,
+    flagKey,
+    flagged,
+    graded,
+    reviewLocked,
+    isDecimal,
+    solOpen,
+    UI,
+    onToggleFlag,
+    onToggleSol,
+    onToggleMcq,
+  }: Omit<OmrPart1RowProps, "onToggleMtf" | "isWideMtfGrid" | "isEn">) {
+    const labels = getChoiceLabels(exam, q);
+    const picked = getMcqAnswer(answers, q.num);
+    const res = getPart1Status(exam, q, answers);
+
+    return (
+      <div id={`omr-q-${q.num}`} className="cv-omr-row scroll-mt-2 py-3.5">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-tabular font-semibold text-foreground">
+              {String(q.num).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              aria-pressed={flagged}
+              aria-label={`${UI.flagLabel} ${q.num}`}
+              onClick={() => onToggleFlag(flagKey)}
+              className={cn(
+                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
+                flagged
+                  ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
+                  : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
+              )}
+            >
+              <Flag
+                className={cn("h-3.5 w-3.5", flagged && "fill-current")}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <span
+            className={cn(
+              "font-mono-tabular font-medium",
+              !graded
+                ? "text-muted-foreground"
+                : res.status === "correct"
+                  ? "text-[var(--ok)]"
+                  : "text-[var(--err)]"
+            )}
+          >
+            {graded
+              ? res.status === "correct"
+                ? `+${formatPts(res.max, isDecimal)}`
+                : `${UI.keyPrefix}: ${q.answer}`
+              : `${formatPts(res.max, isDecimal)} ${UI.ptsUnit}`}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label={`Question ${q.num}`}
+          className="flex flex-wrap gap-1.5"
+        >
+          {labels.map((val) => {
+            const selected = String(picked) === String(val);
+            const isAns = String(val) === String(q.answer);
+            let cls =
+              "border-border bg-card text-foreground hover:border-primary";
+            if (graded && isAns) {
+              cls =
+                "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)] font-semibold";
+            } else if (graded && selected && !isAns) {
+              cls =
+                "border-[var(--err)] bg-[var(--err-bg)] text-[var(--err)]";
+            } else if (selected) {
+              cls = "border-primary bg-primary text-primary-foreground";
+            }
+            return (
+              <button
+                key={String(val)}
+                type="button"
+                disabled={reviewLocked}
+                aria-pressed={selected}
+                onClick={() => onToggleMcq(q.num, val)}
+                className={cn(
+                  "font-mono-tabular h-9 min-w-[40px] flex-1 cursor-pointer rounded-md border text-xs font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-100",
+                  cls
+                )}
+              >
+                {val}
+              </button>
+            );
+          })}
+        </div>
+
+        {graded && q.solutionHtml && (
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => onToggleSol(flagKey)}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              {solOpen ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{solOpen ? UI.hideSol : UI.showSol}</span>
+            </button>
+            <AnimatedAccordion open={solOpen}>
+              <div className="mt-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+                <RichContent
+                  html={q.solutionHtml}
+                  className="text-muted-foreground"
+                />
+              </div>
+            </AnimatedAccordion>
+          </div>
+        )}
+      </div>
+    );
+  },
+  (prev, next) =>
+    prev.answerSig === next.answerSig &&
+    prev.flagged === next.flagged &&
+    prev.graded === next.graded &&
+    prev.reviewLocked === next.reviewLocked &&
+    prev.solOpen === next.solOpen &&
+    prev.q === next.q &&
+    prev.UI === next.UI
+);
+
+interface OmrPart2RowProps {
+  p: Part2Problem;
+  answers: AnswerMap;
+  answerSig: string;
+  flagKey: string;
+  flagged: boolean;
+  graded: boolean;
+  reviewLocked: boolean;
+  isEn: boolean;
+  resetCount: number;
+  solOpen: boolean;
+  UI: ExamUiStrings;
+  onToggleFlag: (key: string) => void;
+  onToggleSol: (key: string) => void;
+  onChangePart2: (fieldId: string, val: string) => void;
+}
+
+const OmrPart2Row = React.memo(
+  function OmrPart2Row({
+    p,
+    answers,
+    flagKey,
+    flagged,
+    graded,
+    reviewLocked,
+    isEn,
+    resetCount,
+    solOpen,
+    UI,
+    onToggleFlag,
+    onToggleSol,
+    onChangePart2,
+  }: OmrPart2RowProps) {
+    const res = getPart2Status(p, answers);
+
+    return (
+      <div id={`omr-p2-${p.id}`} className="cv-omr-row scroll-mt-2 py-3.5">
+        <div className="mb-2.5 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="font-semibold text-foreground">{p.title}</span>
+            <button
+              type="button"
+              aria-pressed={flagged}
+              aria-label={`${UI.flagLabel} ${p.title}`}
+              onClick={() => onToggleFlag(flagKey)}
+              className={cn(
+                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
+                flagged
+                  ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
+                  : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
+              )}
+            >
+              <Flag
+                className={cn("h-3.5 w-3.5", flagged && "fill-current")}
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <span
+            className={cn(
+              "font-mono-tabular font-medium",
+              !graded
+                ? "text-muted-foreground"
+                : res.status === "correct"
+                  ? "text-[var(--ok)]"
+                  : res.status === "partial"
+                    ? "text-[var(--warn)]"
+                    : "text-[var(--err)]"
+            )}
+          >
+            {graded
+              ? `${res.earned} / ${p.totalPts}`
+              : `${p.totalPts} ${UI.ptsUnit}`}
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {p.fields.map((f) => {
+            const ok = checkPart2Field(f, answers[f.id]);
+            return (
+              <div
+                key={f.id}
+                className="flex flex-wrap items-center gap-2 text-xs"
+              >
+                <RichContent
+                  html={f.label}
+                  inline
+                  className="font-medium text-foreground"
+                />
+                {f.type === "select" && Array.isArray(f.options) ? (
+                  <Select
+                    key={`${f.id}-${resetCount}`}
+                    disabled={reviewLocked}
+                    value={String(answers[f.id] ?? "")}
+                    onValueChange={(val) => onChangePart2(f.id, val)}
+                  >
+                    <SelectTrigger
+                      className={cn(
+                        "h-9 min-w-[140px] bg-card text-xs disabled:opacity-100",
+                        graded &&
+                          (ok
+                            ? "border-[var(--ok)] bg-[var(--ok-bg)]"
+                            : "border-[var(--err)] bg-[var(--err-bg)]")
+                      )}
+                    >
+                      <SelectValue placeholder={isEn ? "Select" : "เลือก"} />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {f.options.filter(Boolean).map((opt) => (
+                        <SelectItem key={opt} value={opt}>
+                          {formatSelectOption(opt)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    type="text"
+                    disabled={reviewLocked}
+                    value={String(answers[f.id] ?? "")}
+                    onChange={(e) => onChangePart2(f.id, e.target.value)}
+                    placeholder={f.placeholder || ""}
+                    className={cn(
+                      "font-mono-tabular h-9 w-32 bg-card px-2.5 text-xs disabled:opacity-100",
+                      graded &&
+                        (ok
+                          ? "border-[var(--ok)] bg-[var(--ok-bg)]"
+                          : "border-[var(--err)] bg-[var(--err-bg)]")
+                    )}
+                  />
+                )}
+
+                {f.unit && (
+                  <span className="text-muted-foreground">{f.unit}</span>
+                )}
+
+                {graded && !ok && (
+                  <span className="font-mono-tabular font-medium text-[var(--err)]">
+                    {UI.keyPrefix}:{" "}
+                    <RichContent
+                      html={String(
+                        f.displayAnswer || f.display || f.expected || ""
+                      )}
+                      inline
+                    />
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {graded && p.solutionHtml && (
+          <div className="mt-2.5">
+            <button
+              type="button"
+              onClick={() => onToggleSol(flagKey)}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              {solOpen ? (
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>{solOpen ? UI.hideSol : UI.showSol}</span>
+            </button>
+            <AnimatedAccordion open={solOpen}>
+              <div className="mt-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
+                <RichContent
+                  html={p.solutionHtml}
+                  className="text-muted-foreground"
+                />
+              </div>
+            </AnimatedAccordion>
+          </div>
+        )}
+      </div>
+    );
+  },
+  (prev, next) =>
+    prev.answerSig === next.answerSig &&
+    prev.flagged === next.flagged &&
+    prev.graded === next.graded &&
+    prev.reviewLocked === next.reviewLocked &&
+    prev.solOpen === next.solOpen &&
+    prev.resetCount === next.resetCount &&
+    prev.p === next.p &&
+    prev.UI === next.UI
+);
 
 export function SplitWorkspace({
   exam,
@@ -167,13 +695,25 @@ export function SplitWorkspace({
 
   const cyclePresetWidth = () => {
     const availablePresets = WIDTH_PRESETS.filter((p) => p <= maxAllowedWidth);
-    const list = availablePresets.length > 0 ? availablePresets : [maxAllowedWidth];
+    const list =
+      availablePresets.length < 2 && maxAllowedWidth >= 380
+        ? [...availablePresets, maxAllowedWidth]
+        : availablePresets.length > 0
+          ? availablePresets
+          : [maxAllowedWidth];
     const idx = list.findIndex((p) => Math.abs(p - effectiveCheckerWidth) < 28);
     const next = list[(idx + 1) % list.length];
     onCheckerWidthChange(next);
   };
 
-  const scrollToOmrId = (id: string) => {
+  const toggleOmrSol = useCallback((key: string) => {
+    setOpenOmrSols((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }, []);
+
+  const scrollToOmrId = useCallback((id: string) => {
     setJumpOpen(false);
     requestAnimationFrame(() => {
       const el = document.getElementById(id);
@@ -181,30 +721,26 @@ export function SplitWorkspace({
         el.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
-  };
+  }, []);
 
   const filteredPart1 = useMemo(() => {
+    if (reviewFilter === "all") return exam.questions;
     return exam.questions.filter((q) => {
+      if (reviewFilter === "flagged") return Boolean(flags[`p1_${q.num}`]);
       const st = getPart1Status(exam, q, answers);
-      return matchesReviewFilter(
-        st.status,
-        Boolean(flags[`p1_${q.num}`]),
-        reviewFilter
-      );
+      return matchesReviewFilter(st.status, Boolean(flags[`p1_${q.num}`]), reviewFilter);
     });
   }, [exam, answers, flags, reviewFilter]);
 
   const filteredPart2 = useMemo(() => {
     if (exam.mode !== "mixed") return [];
+    if (reviewFilter === "all") return exam.part2;
     return exam.part2.filter((p) => {
+      if (reviewFilter === "flagged") return Boolean(flags[`p2_${p.id}`]);
       const st = getPart2Status(p, answers);
-      return matchesReviewFilter(
-        st.status,
-        Boolean(flags[`p2_${p.id}`]),
-        reviewFilter
-      );
+      return matchesReviewFilter(st.status, Boolean(flags[`p2_${p.id}`]), reviewFilter);
     });
-  }, [exam, answers, flags, reviewFilter]);
+  }, [exam.mode, exam.part2, answers, flags, reviewFilter]);
 
   const isWideMtfGrid = effectiveCheckerWidth >= 430;
   const mountExamIframe = isMdUp ? showExamPane : phoneTab === "exam";
@@ -459,7 +995,7 @@ export function SplitWorkspace({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <motion.div whileTap={{ scale: 0.92 }} transition={SPRING_SNAPPY}>
+              <m.div whileTap={{ scale: 0.92 }} transition={SPRING_SNAPPY}>
                 <Button
                   type="button"
                   variant="outline"
@@ -471,10 +1007,10 @@ export function SplitWorkspace({
                 >
                   <RotateCcw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </Button>
-              </motion.div>
+              </m.div>
 
               {!graded && (
-                <motion.div whileTap={{ scale: 0.96 }} transition={SPRING_SNAPPY}>
+                <m.div whileTap={{ scale: 0.96 }} transition={SPRING_SNAPPY}>
                   <Button
                     type="button"
                     size="sm"
@@ -484,7 +1020,7 @@ export function SplitWorkspace({
                     <Check className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                     <span>{UI.check}</span>
                   </Button>
-                </motion.div>
+                </m.div>
               )}
             </div>
           </div>
@@ -538,456 +1074,73 @@ export function SplitWorkspace({
             <>
               {exam.mode === "mtf"
                 ? filteredPart1.map((q) => {
-                    const stmts = q.stmts || [];
                     const flagKey = `p1_${q.num}`;
-                    const flagged = Boolean(flags[flagKey]);
-                    const res = getPart1Status(exam, q, answers);
-                    const solOpen = Boolean(openOmrSols[flagKey]);
-                    const hasExp = stmts.some((s) => Boolean(s.expHtml));
-
                     return (
-                      <div
+                      <OmrMtfRow
                         key={q.id}
-                        id={`omr-q-${q.num}`}
-                        className="scroll-mt-2 py-3.5"
-                      >
-                        <div className="mb-2.5 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono-tabular font-semibold text-foreground">
-                              {String(q.num).padStart(2, "0")}
-                            </span>
-                            <button
-                              type="button"
-                              aria-pressed={flagged}
-                              aria-label={`${UI.flagLabel} ${q.num}`}
-                              onClick={() => onToggleFlag(flagKey)}
-                              className={cn(
-                                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
-                                flagged
-                                  ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
-                                  : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
-                              )}
-                            >
-                              <Flag
-                                className={cn("h-3.5 w-3.5", flagged && "fill-current")}
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </div>
-
-                          <span
-                            className={cn(
-                              "font-mono-tabular font-medium",
-                              !graded
-                                ? "text-muted-foreground"
-                                : res.status === "correct"
-                                  ? "text-[var(--ok)]"
-                                  : res.status === "partial"
-                                    ? "text-[var(--warn)]"
-                                    : "text-[var(--err)]"
-                            )}
-                          >
-                            {graded
-                              ? `+${formatPts(res.earned, isDecimal)} (${res.correctCount}/${stmts.length})`
-                              : `${formatPts(res.max, isDecimal)} ${UI.ptsUnit}`}
-                          </span>
-                        </div>
-
-                        <div
-                          className={cn(
-                            "grid gap-2",
-                            isWideMtfGrid ? "grid-cols-4" : "grid-cols-2"
-                          )}
-                        >
-                          {stmts.map((s) => {
-                            const chosen = answers[`${q.num}_${s.label}`];
-                            const isOk = chosen === s.key;
-                            return (
-                              <div
-                                key={s.label}
-                                className={cn(
-                                  "rounded-lg border p-1.5 text-center",
-                                  !graded
-                                    ? "border-border bg-muted/40"
-                                    : isOk
-                                      ? "border-[var(--ok-border)] bg-[var(--ok-bg)]"
-                                      : "border-[var(--err-border)] bg-[var(--err-bg)]"
-                                )}
-                              >
-                                <div className="font-mono-tabular mb-1 text-[11px] font-medium text-muted-foreground">
-                                  {s.label}
-                                </div>
-                                <div className="flex gap-1">
-                                  {(["T", "F"] as const).map((opt) => (
-                                    <button
-                                      key={opt}
-                                      type="button"
-                                      disabled={reviewLocked}
-                                      aria-pressed={chosen === opt}
-                                      aria-label={`Q${q.num} ${s.label} ${opt}`}
-                                      onClick={() => onToggleMtf(q.num, s.label, opt)}
-                                      className={cn(
-                                        "font-mono-tabular h-8 flex-1 cursor-pointer rounded border text-xs font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-100",
-                                        chosen === opt
-                                          ? "border-primary bg-primary text-primary-foreground"
-                                          : "border-border bg-card text-foreground hover:border-primary/60"
-                                      )}
-                                    >
-                                      {opt}
-                                    </button>
-                                  ))}
-                                </div>
-                                {graded && (
-                                  <div
-                                    className={cn(
-                                      "font-mono-tabular mt-1 text-[11px] font-medium",
-                                      isOk ? "text-[var(--ok)]" : "text-[var(--err)]"
-                                    )}
-                                  >
-                                    {isOk
-                                      ? isEn
-                                        ? "OK"
-                                        : "ถูก"
-                                      : `${UI.keyPrefix}: ${s.key}`}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        {graded && hasExp && (
-                          <div className="mt-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenOmrSols((prev) => ({
-                                  ...prev,
-                                  [flagKey]: !prev[flagKey],
-                                }))
-                              }
-                              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                            >
-                              {solOpen ? (
-                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              )}
-                              <span>{solOpen ? UI.hideSol : UI.showSol}</span>
-                            </button>
-                            <AnimatedAccordion open={solOpen}>
-                              <div className="mt-2 space-y-1.5 rounded-lg border border-border bg-muted/40 p-3 text-xs">
-                                {stmts.map((s) => (
-                                  <div key={s.label} className="flex gap-2">
-                                    <span className="font-mono-tabular shrink-0 font-semibold text-foreground">
-                                      {s.label} ({s.key}):
-                                    </span>
-                                    <RichContent
-                                      html={s.expHtml || ""}
-                                      className="min-w-0 flex-1 text-muted-foreground"
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            </AnimatedAccordion>
-                          </div>
-                        )}
-                      </div>
+                        exam={exam}
+                        q={q}
+                        answers={answers}
+                        answerSig={getPart1AnswerSig(exam, q, answers)}
+                        flagKey={flagKey}
+                        flagged={Boolean(flags[flagKey])}
+                        graded={graded}
+                        reviewLocked={reviewLocked}
+                        isEn={isEn}
+                        isDecimal={isDecimal}
+                        isWideMtfGrid={isWideMtfGrid}
+                        solOpen={Boolean(openOmrSols[flagKey])}
+                        UI={UI}
+                        onToggleFlag={onToggleFlag}
+                        onToggleSol={toggleOmrSol}
+                        onToggleMtf={onToggleMtf}
+                      />
                     );
                   })
                 : filteredPart1.map((q) => {
-                    const labels = getChoiceLabels(exam, q);
-                    const picked = getMcqAnswer(answers, q.num);
                     const flagKey = `p1_${q.num}`;
-                    const flagged = Boolean(flags[flagKey]);
-                    const res = getPart1Status(exam, q, answers);
-                    const solOpen = Boolean(openOmrSols[flagKey]);
-
                     return (
-                      <div
+                      <OmrMcqRow
                         key={q.id}
-                        id={`omr-q-${q.num}`}
-                        className="scroll-mt-2 py-3.5"
-                      >
-                        <div className="mb-2 flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono-tabular font-semibold text-foreground">
-                              {String(q.num).padStart(2, "0")}
-                            </span>
-                            <button
-                              type="button"
-                              aria-pressed={flagged}
-                              aria-label={`${UI.flagLabel} ${q.num}`}
-                              onClick={() => onToggleFlag(flagKey)}
-                              className={cn(
-                                "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
-                                flagged
-                                  ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
-                                  : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
-                              )}
-                            >
-                              <Flag
-                                className={cn("h-3.5 w-3.5", flagged && "fill-current")}
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
-                            </button>
-                          </div>
-
-                          <span
-                            className={cn(
-                              "font-mono-tabular font-medium",
-                              !graded
-                                ? "text-muted-foreground"
-                                : res.status === "correct"
-                                  ? "text-[var(--ok)]"
-                                  : "text-[var(--err)]"
-                            )}
-                          >
-                            {graded
-                              ? res.status === "correct"
-                                ? `+${formatPts(res.max, isDecimal)}`
-                                : `${UI.keyPrefix}: ${q.answer}`
-                              : `${formatPts(res.max, isDecimal)} ${UI.ptsUnit}`}
-                          </span>
-                        </div>
-
-                        <div
-                          role="radiogroup"
-                          aria-label={`Question ${q.num}`}
-                          className="flex flex-wrap gap-1.5"
-                        >
-                          {labels.map((val) => {
-                            const selected = String(picked) === String(val);
-                            const isAns = String(val) === String(q.answer);
-                            let cls =
-                              "border-border bg-card text-foreground hover:border-primary";
-                            if (graded && isAns) {
-                              cls =
-                                "border-[var(--ok)] bg-[var(--ok-bg)] text-[var(--ok)] font-semibold";
-                            } else if (graded && selected && !isAns) {
-                              cls =
-                                "border-[var(--err)] bg-[var(--err-bg)] text-[var(--err)]";
-                            } else if (selected) {
-                              cls =
-                                "border-primary bg-primary text-primary-foreground";
-                            }
-                            return (
-                              <button
-                                key={String(val)}
-                                type="button"
-                                disabled={reviewLocked}
-                                aria-pressed={selected}
-                                onClick={() => onToggleMcq(q.num, val)}
-                                className={cn(
-                                  "font-mono-tabular h-9 min-w-[40px] flex-1 cursor-pointer rounded-md border text-xs font-medium transition-colors duration-150 disabled:cursor-default disabled:opacity-100",
-                                  cls
-                                )}
-                              >
-                                {val}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {graded && q.solutionHtml && (
-                          <div className="mt-2">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setOpenOmrSols((prev) => ({
-                                  ...prev,
-                                  [flagKey]: !prev[flagKey],
-                                }))
-                              }
-                              className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                            >
-                              {solOpen ? (
-                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              )}
-                              <span>{solOpen ? UI.hideSol : UI.showSol}</span>
-                            </button>
-                            <AnimatedAccordion open={solOpen}>
-                              <div className="mt-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
-                                <RichContent
-                                  html={q.solutionHtml}
-                                  className="text-muted-foreground"
-                                />
-                              </div>
-                            </AnimatedAccordion>
-                          </div>
-                        )}
-                      </div>
+                        exam={exam}
+                        q={q}
+                        answers={answers}
+                        answerSig={getPart1AnswerSig(exam, q, answers)}
+                        flagKey={flagKey}
+                        flagged={Boolean(flags[flagKey])}
+                        graded={graded}
+                        reviewLocked={reviewLocked}
+                        isDecimal={isDecimal}
+                        solOpen={Boolean(openOmrSols[flagKey])}
+                        UI={UI}
+                        onToggleFlag={onToggleFlag}
+                        onToggleSol={toggleOmrSol}
+                        onToggleMcq={onToggleMcq}
+                      />
                     );
                   })}
 
               {exam.mode === "mixed" &&
                 filteredPart2.map((p) => {
                   const flagKey = `p2_${p.id}`;
-                  const flagged = Boolean(flags[flagKey]);
-                  const res = getPart2Status(p, answers);
-                  const solOpen = Boolean(openOmrSols[flagKey]);
-
                   return (
-                    <div
+                    <OmrPart2Row
                       key={p.id}
-                      id={`omr-p2-${p.id}`}
-                      className="scroll-mt-2 py-3.5"
-                    >
-                      <div className="mb-2.5 flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-foreground">
-                            {p.title}
-                          </span>
-                          <button
-                            type="button"
-                            aria-pressed={flagged}
-                            aria-label={`${UI.flagLabel} ${p.title}`}
-                            onClick={() => onToggleFlag(flagKey)}
-                            className={cn(
-                              "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-colors",
-                              flagged
-                                ? "border-[var(--flag-border)] bg-[var(--flag-bg)] text-[var(--flag)]"
-                                : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50 hover:text-foreground"
-                            )}
-                          >
-                            <Flag
-                              className={cn("h-3.5 w-3.5", flagged && "fill-current")}
-                              strokeWidth={1.5}
-                              aria-hidden="true"
-                            />
-                          </button>
-                        </div>
-
-                        <span
-                          className={cn(
-                            "font-mono-tabular font-medium",
-                            !graded
-                              ? "text-muted-foreground"
-                              : res.status === "correct"
-                                ? "text-[var(--ok)]"
-                                : res.status === "partial"
-                                  ? "text-[var(--warn)]"
-                                  : "text-[var(--err)]"
-                          )}
-                        >
-                          {graded
-                            ? `${res.earned} / ${p.totalPts}`
-                            : `${p.totalPts} ${UI.ptsUnit}`}
-                        </span>
-                      </div>
-
-                      <div className="space-y-2.5">
-                        {p.fields.map((f) => {
-                          const ok = checkPart2Field(f, answers[f.id]);
-                          return (
-                            <div
-                              key={f.id}
-                              className="flex flex-wrap items-center gap-2 text-xs"
-                            >
-                              <RichContent
-                                html={f.label}
-                                inline
-                                className="font-medium text-foreground"
-                              />
-                              {f.type === "select" && Array.isArray(f.options) ? (
-                                <Select
-                                  key={`${f.id}-${resetCount}`}
-                                  disabled={reviewLocked}
-                                  value={String(answers[f.id] ?? "")}
-                                  onValueChange={(val) => onChangePart2(f.id, val)}
-                                >
-                                  <SelectTrigger
-                                    className={cn(
-                                      "h-9 min-w-[140px] bg-card text-xs disabled:opacity-100",
-                                      graded &&
-                                        (ok
-                                          ? "border-[var(--ok)] bg-[var(--ok-bg)]"
-                                          : "border-[var(--err)] bg-[var(--err-bg)]")
-                                    )}
-                                  >
-                                    <SelectValue
-                                      placeholder={isEn ? "Select" : "เลือก"}
-                                    />
-                                  </SelectTrigger>
-                                  <SelectContent position="popper">
-                                    {f.options.filter(Boolean).map((opt) => (
-                                      <SelectItem key={opt} value={opt}>
-                                        {formatSelectOption(opt)}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <Input
-                                  type="text"
-                                  disabled={reviewLocked}
-                                  value={String(answers[f.id] ?? "")}
-                                  onChange={(e) => onChangePart2(f.id, e.target.value)}
-                                  placeholder={f.placeholder || ""}
-                                  className={cn(
-                                    "font-mono-tabular h-9 w-32 bg-card px-2.5 text-xs disabled:opacity-100",
-                                    graded &&
-                                      (ok
-                                        ? "border-[var(--ok)] bg-[var(--ok-bg)]"
-                                        : "border-[var(--err)] bg-[var(--err-bg)]")
-                                  )}
-                                />
-                              )}
-
-                              {f.unit && (
-                                <span className="text-muted-foreground">{f.unit}</span>
-                              )}
-
-                              {graded && !ok && (
-                                <span className="font-mono-tabular font-medium text-[var(--err)]">
-                                  {UI.keyPrefix}:{" "}
-                                  <RichContent
-                                    html={String(
-                                      f.displayAnswer || f.display || f.expected || ""
-                                    )}
-                                    inline
-                                  />
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {graded && p.solutionHtml && (
-                        <div className="mt-2.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setOpenOmrSols((prev) => ({
-                                ...prev,
-                                [flagKey]: !prev[flagKey],
-                              }))
-                            }
-                            className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                          >
-                            {solOpen ? (
-                              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                            ) : (
-                              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            )}
-                            <span>{solOpen ? UI.hideSol : UI.showSol}</span>
-                          </button>
-                          <AnimatedAccordion open={solOpen}>
-                            <div className="mt-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
-                              <RichContent
-                                html={p.solutionHtml}
-                                className="text-muted-foreground"
-                              />
-                            </div>
-                          </AnimatedAccordion>
-                        </div>
-                      )}
-                    </div>
+                      p={p}
+                      answers={answers}
+                      answerSig={getPart2AnswerSig(p, answers)}
+                      flagKey={flagKey}
+                      flagged={Boolean(flags[flagKey])}
+                      graded={graded}
+                      reviewLocked={reviewLocked}
+                      isEn={isEn}
+                      resetCount={resetCount}
+                      solOpen={Boolean(openOmrSols[flagKey])}
+                      UI={UI}
+                      onToggleFlag={onToggleFlag}
+                      onToggleSol={toggleOmrSol}
+                      onChangePart2={onChangePart2}
+                    />
                   );
                 })}
             </>

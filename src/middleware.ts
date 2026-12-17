@@ -13,7 +13,8 @@ export async function middleware(request: NextRequest) {
   const slug = parts[1];
   try {
     const checkUrl = new URL(`/api/exams/${encodeURIComponent(slug)}?metaOnly=1`, request.url);
-    const res = await fetch(checkUrl, { cache: "no-store" });
+    // Archive status is CDN-cached by the meta endpoint (s-maxage=60), so this stays fast
+    const res = await fetch(checkUrl);
     if (res.ok) {
       const data = await res.json();
       const exam = data?.exam;

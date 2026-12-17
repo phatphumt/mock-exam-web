@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
+import { useRouter } from "next/navigation";
+import { AnimatePresence, m } from "motion/react";
 import {
   Archive,
   ArrowRight,
@@ -23,7 +25,12 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EASE_OUT, SPRING_SNAPPY } from "./MotionPrimitives";
-import { ExamAdminDialog } from "./exam/ExamAdminDialog";
+
+// Admin tools are rarely used; keep them out of the catalog's initial JS bundle
+const ExamAdminDialog = dynamic(
+  () => import("./exam/ExamAdminDialog").then((mod) => mod.ExamAdminDialog),
+  { ssr: false }
+);
 
 interface ExamCatalogProps {
   initialExams: ExamSummary[];
@@ -51,6 +58,13 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
     {}
   );
   const [manageOpen, setManageOpen] = useState(false);
+  const [adminMounted, setAdminMounted] = useState(false);
+  const router = useRouter();
+
+  // Prefetch an exam only on intent (hover/focus/touch), not for every row in the viewport
+  const prefetchExam = (slug: string) => {
+    router.prefetch(`/exams/${slug}`);
+  };
 
   useEffect(() => {
     const next: Record<string, ProgressInfo> = {};
@@ -144,7 +158,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
       className="mx-auto max-w-[820px] px-4 py-8 pb-20 sm:px-6 sm:py-12"
     >
       {/* Editorial Masthead */}
-      <motion.header
+      <m.header
         initial={{ opacity: 0, y: -6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.32, ease: EASE_OUT }}
@@ -174,7 +188,10 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setManageOpen(true)}
+            onClick={() => {
+              setAdminMounted(true);
+              setManageOpen(true);
+            }}
             className="h-8 gap-1.5 bg-card text-xs text-muted-foreground hover:text-foreground"
           >
             <SlidersHorizontal
@@ -197,7 +214,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
             </Link>
           </Button>
         </div>
-      </motion.header>
+      </m.header>
 
       {/* Active / Archive Switcher */}
       <Tabs
@@ -222,7 +239,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
       </Tabs>
 
       {/* Unified Academic Ledger Sheet */}
-      <motion.section
+      <m.section
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.36, delay: 0.04, ease: EASE_OUT }}
@@ -250,7 +267,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
               />
               <AnimatePresence>
                 {search && (
-                  <motion.div
+                  <m.div
                     initial={{ opacity: 0, scale: 0.8 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.8 }}
@@ -267,7 +284,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                     >
                       <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                     </Button>
-                  </motion.div>
+                  </m.div>
                 )}
               </AnimatePresence>
             </div>
@@ -309,7 +326,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                 ].filter(Boolean);
 
                 return (
-                  <motion.article
+                  <m.article
                     key={exam.slug}
                     initial={{ opacity: 0, y: 6 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -330,6 +347,10 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                             <h2 className="m-0 text-base font-semibold leading-snug text-foreground">
                               <Link
                                 href={`/exams/${exam.slug}`}
+                                prefetch={false}
+                                onMouseEnter={() => prefetchExam(exam.slug)}
+                                onFocus={() => prefetchExam(exam.slug)}
+                                onTouchStart={() => prefetchExam(exam.slug)}
                                 className="text-foreground no-underline transition-colors duration-150 hover:text-primary"
                               >
                                 {exam.title}
@@ -399,13 +420,19 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
 
                       {/* Row 3: Resume/Start CTA + Progress + PDF Links */}
                       <div className="flex flex-wrap items-center gap-3 sm:pl-9">
-                        <motion.div
+                        <m.div
                           whileHover={{ y: -1 }}
                           whileTap={{ scale: 0.97 }}
                           transition={SPRING_SNAPPY}
                         >
                           <Button size="sm" asChild className="group h-9 gap-2 px-4">
-                            <Link href={`/exams/${exam.slug}`}>
+                            <Link
+                              href={`/exams/${exam.slug}`}
+                              prefetch={false}
+                              onMouseEnter={() => prefetchExam(exam.slug)}
+                              onFocus={() => prefetchExam(exam.slug)}
+                              onTouchStart={() => prefetchExam(exam.slug)}
+                            >
                               <span>{prog ? "ทำต่อ" : "ทำข้อสอบ"}</span>
                               <ArrowRight
                                 className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -414,7 +441,7 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                               />
                             </Link>
                           </Button>
-                        </motion.div>
+                        </m.div>
 
                         {prog && (
                           <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1">
@@ -475,20 +502,22 @@ export function ExamCatalog({ initialExams }: ExamCatalogProps) {
                           </div>
                         )}
                       </div>
-                  </motion.article>
+                  </m.article>
                 );
               })
             )}
           </div>
         </Card>
-      </motion.section>
+      </m.section>
 
-      <ExamAdminDialog
-        open={manageOpen}
-        onOpenChange={setManageOpen}
-        exams={exams}
-        onExamUpdated={handleExamUpdated}
-      />
+      {adminMounted && (
+        <ExamAdminDialog
+          open={manageOpen}
+          onOpenChange={setManageOpen}
+          exams={exams}
+          onExamUpdated={handleExamUpdated}
+        />
+      )}
     </main>
   );
 }

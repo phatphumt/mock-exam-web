@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "katex/dist/katex.min.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -419,4 +418,15 @@
   margin: 0.75em 0 !important;
   overflow-x: auto;
   overflow-y: hidden;
+}
+
+/* Skip layout/paint for offscreen exam cards and OMR rows on large exams */
+.cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+.cv-omr-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
 }

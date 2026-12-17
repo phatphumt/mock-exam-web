@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
+import { m } from "motion/react";
 import {
   ArrowLeft,
   BookOpen,
@@ -133,7 +133,7 @@ export function ExamTopBar({
           )}
 
           {hasPdfs && (
-            <motion.div whileTap={{ scale: 0.96 }} transition={SPRING_SNAPPY}>
+            <m.div whileTap={{ scale: 0.96 }} transition={SPRING_SNAPPY}>
               <Button
                 type="button"
                 variant="outline"
@@ -153,7 +153,7 @@ export function ExamTopBar({
                   {isSplitView ? UI.toFullMode : UI.toSplitMode}
                 </span>
               </Button>
-            </motion.div>
+            </m.div>
           )}
 
           {!isSplitView && hasPdfs && exam.examPdfUrl && (

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, m } from "motion/react";
 import { ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SPRING_SNAPPY } from "./MotionPrimitives";
@@ -39,7 +39,7 @@ export function ScrollToTopButton() {
   return (
     <AnimatePresence>
       {visible && !inSplitView && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 12, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 10, scale: 0.9 }}
@@ -59,7 +59,7 @@ export function ScrollToTopButton() {
           >
             <ArrowUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </Button>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

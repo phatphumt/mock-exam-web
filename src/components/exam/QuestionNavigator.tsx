@@ -11,6 +11,45 @@ import {
 import { cn } from "@/lib/utils";
 import type { ExamUiStrings } from "./exam-ui";
 
+interface NavCellProps {
+  label: string;
+  ariaLabel: string;
+  stateCls: string;
+  flagged: boolean;
+  compactText?: boolean;
+  onSelect: () => void;
+}
+
+const NavCell = React.memo(function NavCell({
+  label,
+  ariaLabel,
+  stateCls,
+  flagged,
+  compactText = false,
+  onSelect,
+}: NavCellProps) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-label={ariaLabel}
+      className={cn(
+        "font-mono-tabular relative flex h-8 cursor-pointer items-center justify-center rounded-md border font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
+        compactText ? "text-[11px]" : "text-xs",
+        stateCls
+      )}
+    >
+      <span>{label}</span>
+      {flagged && (
+        <span
+          aria-hidden="true"
+          className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--flag)] ring-1 ring-card"
+        />
+      )}
+    </button>
+  );
+});
+
 interface QuestionNavigatorProps {
   exam: ExamDetail;
   answers: AnswerMap;
@@ -108,26 +147,16 @@ export function QuestionNavigator({
           }
 
           return (
-            <button
+            <NavCell
               key={q.id}
-              type="button"
-              onClick={() => onJumpPart1(idx, q.num)}
-              aria-label={`${isEn ? "Question" : "ข้อ"} ${q.num}: ${stateDesc}${
+              label={String(q.num)}
+              ariaLabel={`${isEn ? "Question" : "ข้อ"} ${q.num}: ${stateDesc}${
                 flagged ? (isEn ? ", flagged" : ", ปักธง") : ""
               }`}
-              className={cn(
-                "font-mono-tabular relative flex h-8 cursor-pointer items-center justify-center rounded-md border text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring",
-                cellCls
-              )}
-            >
-              <span>{q.num}</span>
-              {flagged && (
-                <span
-                  aria-hidden="true"
-                  className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--flag)] ring-1 ring-card"
-                />
-              )}
-            </button>
+              stateCls={cellCls}
+              flagged={flagged}
+              onSelect={() => onJumpPart1(idx, q.num)}
+            />
           );
         })}
       </div>
@@ -166,26 +195,15 @@ export function QuestionNavigator({
               }
 
               return (
-                <button
+                <NavCell
                   key={p.id}
-                  type="button"
-                  onClick={() => onJumpPart2(p.id)}
-                  aria-label={`${p.title}${flagged ? (isEn ? ", flagged" : ", ปักธง") : ""}`}
-                  className={cn(
-                    "font-mono-tabular relative flex h-8 cursor-pointer items-center justify-center rounded-md border text-[11px] font-medium transition-colors duration-150",
-                    cellCls
-                  )}
-                >
-                  <span>
-                    {UI.part2Short}-{idx + 1}
-                  </span>
-                  {flagged && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--flag)] ring-1 ring-card"
-                    />
-                  )}
-                </button>
+                  label={`${UI.part2Short}-${idx + 1}`}
+                  ariaLabel={`${p.title}${flagged ? (isEn ? ", flagged" : ", ปักธง") : ""}`}
+                  stateCls={cellCls}
+                  flagged={flagged}
+                  compactText
+                  onSelect={() => onJumpPart2(p.id)}
+                />
               );
             })}
           </div>
