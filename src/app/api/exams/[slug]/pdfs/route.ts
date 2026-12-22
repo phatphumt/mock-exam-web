@@ -17,6 +17,11 @@ export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
+/** PDFs start with "%PDF-", though the spec allows a little junk before it */
+async function isPdf(file: File): Promise<boolean> {
+  return (await file.slice(0, 1024).text()).includes("%PDF-");
+}
+
 async function savePdfFile(
   slug: string,
   kind: "exam" | "solutions",
@@ -58,9 +63,23 @@ export async function POST(request: Request, context: RouteContext) {
       );
     }
 
-    const formData = await request.formData();
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Send the PDFs as multipart/form-data" },
+        { status: 400 }
+      );
+    }
     const examPdf = formData.get("exam");
     const solutionsPdf = formData.get("solutions");
+
+    for (const file of [examPdf, solutionsPdf]) {
+      if (file instanceof File && file.size > 0 && !(await isPdf(file))) {
+        return NextResponse.json({ error: `"${file.name}" is not a PDF` }, { status: 400 });
+      }
+    }
 
     const updates: { examPdfUrl?: string; solutionsPdfUrl?: string } = {};
     let examPdfAttachment: PdfAttachmentInput | null = null;

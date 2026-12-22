@@ -64,6 +64,12 @@ export const unifiedQuestionInputSchema = z.union([
   part1QuestionInputSchema.extend({ section: z.literal("part1").optional() }),
 ]);
 
+const expiresAtSchema = z
+  .string()
+  .refine((v) => !v.trim() || !Number.isNaN(Date.parse(v)), {
+    message: 'expiresAt must be a date such as "2026-12-31"',
+  });
+
 export const createExamSchema = z.object({
   slug: z
     .string()
@@ -92,10 +98,11 @@ export const createExamSchema = z.object({
   diagrams: z.record(z.string(), z.string()).optional().default({}),
   tags: z.array(z.string()).optional().default([]),
   storageKey: z.string().optional(),
-  examPdfUrl: z.string().optional().default(""),
-  solutionsPdfUrl: z.string().optional().default(""),
+  // Left out, an existing exam keeps the PDFs it has
+  examPdfUrl: z.string().optional(),
+  solutionsPdfUrl: z.string().optional(),
   date: z.string().optional(),
-  expiresAt: z.string().nullable().optional(),
+  expiresAt: expiresAtSchema.nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   questions: z.array(part1QuestionInputSchema).optional(),
   part2: z.array(part2ProblemInputSchema).optional(),

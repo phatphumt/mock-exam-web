@@ -21,6 +21,8 @@ export interface Part2Field {
   unit?: string;
   placeholder?: string;
   options?: string[];
+  /** Set on the server when the options contain LaTeX */
+  optionsHtml?: string[];
   accepted?: string[];
 }
 
@@ -69,6 +71,8 @@ export interface ExamSummary {
   mode: ExamMode;
   totalPoints: number;
   questionCount: number;
+  /** Answers a finished exam has: one per statement or field, not one per question */
+  itemCount: number;
   part1Count: number;
   part2Count: number;
   storageKey: string;

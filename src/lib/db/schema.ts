@@ -60,5 +60,12 @@ export const questions = sqliteTable(
   ]
 );
 
+/** Wrong PIN tries per visitor; see lib/pin-attempts.ts */
+export const pinAttempts = sqliteTable("pin_attempts", {
+  visitor: text("visitor").primaryKey(),
+  tries: integer("tries").notNull(),
+  resetsAt: integer("resets_at").notNull(),
+});
+
 export type ExamRow = typeof exams.$inferSelect;
 export type QuestionRow = typeof questions.$inferSelect;

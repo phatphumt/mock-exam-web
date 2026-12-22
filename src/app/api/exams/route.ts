@@ -5,6 +5,8 @@ import {
   shouldNotifyFromRequest,
 } from "@/lib/discord-webhook";
 import { listExams, upsertExamWithStatus } from "@/lib/exam-service";
+import { getExamWarnings } from "@/lib/exam-warnings";
+import { INVALID_JSON, readJson } from "@/lib/read-json";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { createExamSchema } from "@/lib/validation";
 
@@ -37,7 +39,10 @@ export async function POST(request: Request) {
   if (authError) return authError;
 
   try {
-    const body = await request.json();
+    const body = await readJson(request);
+    if (body === undefined) {
+      return NextResponse.json(INVALID_JSON, { status: 400 });
+    }
     const parsed = createExamSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -59,7 +64,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { ok: true, slug: exam.slug, isNew, exam },
+      { ok: true, slug: exam.slug, isNew, warnings: getExamWarnings(exam), exam },
       { status: 201 }
     );
   } catch (err) {

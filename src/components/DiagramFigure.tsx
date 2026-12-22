@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
-import { ZoomIn } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import dynamic from "next/dynamic";
+import { Maximize2 } from "lucide-react";
+// Most visits never enlarge a figure
+const DiagramLightbox = dynamic(
+  () => import("./DiagramLightbox").then((mod) => mod.DiagramLightbox),
+  { ssr: false }
+);
 
 interface DiagramFigureProps {
   html: string;
@@ -19,6 +19,12 @@ export const DiagramFigure = React.memo(function DiagramFigure({
   isEn = false,
 }: DiagramFigureProps) {
   const [zoomed, setZoomed] = useState(false);
+  const [opened, setOpened] = useState(false);
+
+  const zoom = () => {
+    setOpened(true);
+    setZoomed(true);
+  };
 
   const isSvgDiagram = html.includes("<svg");
 
@@ -34,7 +40,7 @@ export const DiagramFigure = React.memo(function DiagramFigure({
     );
   }
 
-  // SVG diagrams sit in a crisp paper frame with tap-to-zoom lightbox
+  // SVG diagrams open in a larger view when tapped
   return (
     <>
       <div className="my-4">
@@ -42,41 +48,29 @@ export const DiagramFigure = React.memo(function DiagramFigure({
           role="button"
           tabIndex={0}
           aria-label={isEn ? "Zoom diagram" : "ขยายแผนภาพ"}
-          onClick={() => setZoomed(true)}
+          onClick={zoom}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              setZoomed(true);
+              zoom();
             }
           }}
-          className="group relative cursor-zoom-in rounded-lg border border-border bg-muted/40 p-4 transition-colors duration-150 hover:border-primary/40"
+          className="figure-plate relative cursor-zoom-in rounded-lg p-1 dark:p-4"
         >
           <div
             className="diagram-wrap !my-0"
             dangerouslySetInnerHTML={{ __html: html }}
           />
-          <span
+          <Maximize2
             aria-hidden="true"
-            className="pointer-events-none absolute right-2.5 top-2.5 inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card/90 text-muted-foreground opacity-85 shadow-xs transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100"
-          >
-            <ZoomIn className="h-4 w-4" strokeWidth={1.5} />
-          </span>
+            className="pointer-events-none absolute right-2 top-2 size-4 text-muted-foreground"
+          />
         </div>
       </div>
 
-      <Dialog open={zoomed} onOpenChange={setZoomed}>
-        <DialogContent className="max-h-[90vh] w-[94vw] max-w-[94vw] overflow-auto p-5 sm:max-w-[900px] sm:p-8">
-          <DialogHeader className="sr-only">
-            <DialogTitle>
-              {isEn ? "Enlarged diagram" : "แผนภาพขยาย"}
-            </DialogTitle>
-          </DialogHeader>
-          <div
-            className="diagram-wrap diagram-lightbox-svg !my-0 pt-2"
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        </DialogContent>
-      </Dialog>
+      {opened && (
+        <DiagramLightbox html={html} isEn={isEn} open={zoomed} onOpenChange={setZoomed} />
+      )}
     </>
   );
 });

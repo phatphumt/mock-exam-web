@@ -5,6 +5,7 @@ import {
   shouldNotifyFromRequest,
 } from "@/lib/discord-webhook";
 import { addQuestionsToExam, getExamBySlug } from "@/lib/exam-service";
+import { INVALID_JSON, readJson } from "@/lib/read-json";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { addQuestionsBodySchema } from "@/lib/validation";
 
@@ -49,7 +50,10 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     const { slug } = await context.params;
-    const body = await request.json();
+    const body = await readJson(request);
+    if (body === undefined) {
+      return NextResponse.json(INVALID_JSON, { status: 400 });
+    }
     const parsed = addQuestionsBodySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

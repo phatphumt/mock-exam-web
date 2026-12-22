@@ -1,4 +1,3 @@
-import type { ExamDetail } from "@/lib/types";
 
 export interface ExamUiStrings {
   back: string;
@@ -9,7 +8,6 @@ export interface ExamUiStrings {
   cancel: string;
   showAllSol: string;
   hideAllSol: string;
-  hideResults: string;
   showSol: string;
   hideSol: string;
   confirmReset: string;
@@ -27,26 +25,24 @@ export interface ExamUiStrings {
   splitShowSol: string;
   splitHideSol: string;
   toFullMode: string;
-  toFullModeShort: string;
   toSplitMode: string;
-  toSplitModeShort: string;
-  splitExamHead: string;
-  splitSolHead: string;
   splitCheckerHead: string;
   newTab: string;
-  omrInProgress: string;
-  omrReady: string;
   allPages: string;
   prev: string;
   next: string;
   jumpGrid: string;
+  hideJumpGrid: string;
   of: string;
   archivedBanner: string;
   flagLabel: string;
   flaggedFilter: string;
   allFilter: string;
-  reviewLocked: string;
   editAnswers: string;
+  yourAnswer: string;
+  score: string;
+  questionUnit: string;
+  itemUnit: string;
   retryMissed: string;
   emptyFilter: string;
   showAllQuestions: string;
@@ -56,7 +52,7 @@ export interface ExamUiStrings {
 export function getExamUiStrings(isEn: boolean): ExamUiStrings {
   return isEn
     ? {
-        back: "Archive",
+        back: "All exams",
         examPdf: "Exam PDF",
         solPdf: "Solutions PDF",
         check: "Check answers",
@@ -64,12 +60,11 @@ export function getExamUiStrings(isEn: boolean): ExamUiStrings {
         cancel: "Cancel",
         showAllSol: "Show all solutions",
         hideAllSol: "Hide all solutions",
-        hideResults: "Hide results",
-        showSol: "View solution",
+        showSol: "Show solution",
         hideSol: "Hide solution",
         confirmReset: "Clear all saved answers?",
         confirmResetDesc:
-          "All recorded answers and grading results for this exam will be cleared.",
+          "Your answers and results for this exam will be removed from this device. This can't be undone.",
         ptsUnit: "pts",
         answered: "Answered",
         scoreLabel: "Total score",
@@ -80,37 +75,35 @@ export function getExamUiStrings(isEn: boolean): ExamUiStrings {
         keyPrefix: "Key",
         splitShowExam: "Show exam",
         splitHideExam: "Hide exam",
-        splitShowSol: "Solutions PDF",
+        splitShowSol: "Show solutions",
         splitHideSol: "Hide solutions",
-        toFullMode: "Full questions",
-        toFullModeShort: "Full",
-        toSplitMode: "PDF split",
-        toSplitModeShort: "PDF",
-        splitExamHead: "Exam PDF",
-        splitSolHead: "Worked solutions PDF",
+        toFullMode: "Questions only",
+        toSplitMode: "View with PDF",
         splitCheckerHead: "Answer sheet",
-        newTab: "Open tab",
-        omrInProgress: "In progress",
-        omrReady: "Ready to check",
+        newTab: "Open in new tab",
         allPages: "All",
         prev: "Prev",
         next: "Next",
-        jumpGrid: "Question map",
+        jumpGrid: "Question list",
+        hideJumpGrid: "Hide question list",
         of: "of",
         archivedBanner:
-          "Archived mock · Live web version only (PDF files were permanently deleted)",
+          "This exam has expired. You can still take it here, but its PDFs were deleted.",
         flagLabel: "Flag question",
         flaggedFilter: "Flagged",
         allFilter: "All",
-        reviewLocked: "Review mode · Locked",
         editAnswers: "Edit answers",
+        yourAnswer: "Your answer",
+        score: "Score",
+        questionUnit: "questions",
+        itemUnit: "statements",
         retryMissed: "Retry missed",
         emptyFilter: "No questions match this filter.",
         showAllQuestions: "Show all",
         part2Short: "P2",
       }
     : {
-        back: "คลังข้อสอบ",
+        back: "ข้อสอบทั้งหมด",
         examPdf: "ข้อสอบ PDF",
         solPdf: "เฉลย PDF",
         check: "ตรวจคำตอบ",
@@ -118,12 +111,11 @@ export function getExamUiStrings(isEn: boolean): ExamUiStrings {
         cancel: "ยกเลิก",
         showAllSol: "แสดงเฉลยทุกข้อ",
         hideAllSol: "ซ่อนเฉลยทุกข้อ",
-        hideResults: "ซ่อนผลตรวจ",
-        showSol: "ดูคำอธิบายเฉลย",
-        hideSol: "ซ่อนคำอธิบายเฉลย",
-        confirmReset: "ต้องการล้างคำตอบทั้งหมดหรือไม่?",
+        showSol: "ดูเฉลย",
+        hideSol: "ซ่อนเฉลย",
+        confirmReset: "ล้างคำตอบทั้งหมด?",
         confirmResetDesc:
-          "คำตอบทั้งหมดและผลตรวจของข้อสอบชุดนี้จะถูกล้างออกจากเครื่อง",
+          "คำตอบและผลตรวจของชุดนี้จะหายไปจากเครื่องนี้ เรียกคืนไม่ได้",
         ptsUnit: "คะแนน",
         answered: "ตอบแล้ว",
         scoreLabel: "คะแนนรวม",
@@ -134,31 +126,29 @@ export function getExamUiStrings(isEn: boolean): ExamUiStrings {
         keyPrefix: "เฉลย",
         splitShowExam: "แสดงข้อสอบ",
         splitHideExam: "ซ่อนข้อสอบ",
-        splitShowSol: "เฉลย PDF",
+        splitShowSol: "แสดงเฉลย",
         splitHideSol: "ซ่อนเฉลย",
-        toFullMode: "โหมดคำถามเต็ม",
-        toFullModeShort: "คำถามเต็ม",
-        toSplitMode: "โหมดแบ่งหน้าจอ PDF",
-        toSplitModeShort: "PDF",
-        splitExamHead: "ข้อสอบ PDF",
-        splitSolHead: "เฉลยละเอียด PDF",
+        toFullMode: "ดูเป็นข้อ",
+        toSplitMode: "ดูคู่กับ PDF",
         splitCheckerHead: "กระดาษคำตอบ",
         newTab: "เปิดแท็บใหม่",
-        omrInProgress: "กำลังทำข้อสอบ",
-        omrReady: "ตอบครบแล้ว พร้อมตรวจ",
         allPages: "ทั้งหมด",
         prev: "ก่อนหน้า",
         next: "ถัดไป",
         jumpGrid: "สารบัญข้อ",
+        hideJumpGrid: "ซ่อนสารบัญข้อ",
         of: "จาก",
         archivedBanner:
-          "ข้อสอบในคลังเก็บ · ทำบนเว็บเท่านั้น (ไฟล์ PDF ถูกลบถาวรแล้ว)",
+          "ชุดนี้หมดอายุแล้ว ยังทำบนเว็บได้ แต่ไฟล์ PDF ถูกลบไปแล้ว",
         flagLabel: "ปักธงข้อนี้",
         flaggedFilter: "ปักธง",
         allFilter: "ทั้งหมด",
-        reviewLocked: "โหมดตรวจทาน · ล็อกคำตอบแล้ว",
         editAnswers: "แก้ไขคำตอบ",
-        retryMissed: "ลองทำเฉพาะข้อที่ผิด",
+        yourAnswer: "ที่ตอบ",
+        score: "คะแนน",
+        questionUnit: "ข้อ",
+        itemUnit: "ข้อย่อย",
+        retryMissed: "ทำข้อที่ผิดใหม่",
         emptyFilter: "ไม่มีข้อที่ตรงกับตัวกรองนี้",
         showAllQuestions: "แสดงทุกข้อ",
         part2Short: "P2",
@@ -209,8 +199,4 @@ export function formatSelectOption(opt: string): string {
         .map((ch) => SUB_MAP[ch] || ch)
         .join("")
     );
-}
-
-export function getExamTitleForNav(exam: ExamDetail): string {
-  return exam.title;
 }

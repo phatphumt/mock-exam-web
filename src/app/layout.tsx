@@ -1,34 +1,30 @@
-import type { Metadata } from "next";
-import { Anuphan, Inter, JetBrains_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Noto_Sans_Thai } from "next/font/google";
 import { MotionProvider } from "@/components/MotionProvider";
 import { ScrollToTopButton } from "@/components/ScrollToTopButton";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { VIEW_INIT_SCRIPT } from "@/lib/ui-prefs";
 import "./globals.css";
 
-const anuphan = Anuphan({
+const thai = Noto_Sans_Thai({
   subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-anuphan",
+  weight: "variable",
+  variable: "--font-thai",
   display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
+  // Apple devices never use this font, so only fetch it where it is needed
+  preload: false,
 });
 
 export const metadata: Metadata = {
   title: "phatphummock888",
-  description:
-    "Bilingual practice exam archive and interactive OMR/written grader with KaTeX math, PDF split view, and REST API",
+  description: "คลังข้อสอบจำลอง ทำบนเว็บหรือเปิดเป็น PDF พร้อมตรวจคำตอบ",
+};
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+  ],
 };
 
 export default function RootLayout({
@@ -37,16 +33,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="th"
-      className={`${anuphan.variable} ${inter.variable} ${jetbrainsMono.variable}`}
-    >
+    // These scripts mark the theme and view before first paint, so <html> can differ from the server's
+    <html lang="th" className={thai.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: `${THEME_INIT_SCRIPT};${VIEW_INIT_SCRIPT}` }} />
+      </head>
       <body className="bg-background text-foreground antialiased">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-primary-foreground focus:shadow-md"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
         >
-          Skip to content
+          ข้ามไปที่เนื้อหา
         </a>
         <MotionProvider>
           {children}

@@ -2,18 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Copy } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { ThemeToggle } from "./ThemeToggle";
 
 const ENDPOINTS = [
   {
@@ -34,7 +25,7 @@ const ENDPOINTS = [
   {
     method: "PATCH",
     path: "/api/exams/:slug",
-    description: "Update exam metadata, diagrams, or PDF URLs",
+    description: "Update exam metadata, diagrams, PDF URLs, or public sharing",
   },
   {
     method: "DELETE",
@@ -64,7 +55,7 @@ const ENDPOINTS = [
   {
     method: "POST",
     path: "/api/exams/:slug/archive",
-    description: "Archive an exam immediately and permanently delete its PDFs (live web only)",
+    description: "Archive an exam now and delete its PDFs",
   },
   {
     method: "POST",
@@ -73,23 +64,7 @@ const ENDPOINTS = [
   },
 ];
 
-function getMethodBadgeClass(method: string): string {
-  if (method === "GET") {
-    return "border-border bg-muted text-muted-foreground";
-  }
-  if (method === "DELETE") {
-    return "border-[var(--err-border)] bg-[var(--err-bg)] text-[var(--err)]";
-  }
-  return "border-primary/25 bg-accent text-primary";
-}
-
-function CodeSnippet({
-  title,
-  code,
-}: {
-  title: string;
-  code: string;
-}) {
+function CodeSnippet({ title, code }: { title: string; code: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -103,36 +78,17 @@ function CodeSnippet({
   };
 
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <div className="flex h-10 items-center justify-between border-b border-border bg-muted/40 px-4 py-2">
-        <span className="text-xs font-medium text-foreground">{title}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleCopy}
-          className="h-7 gap-1.5 bg-card text-xs text-muted-foreground hover:text-foreground"
-        >
-          {copied ? (
-            <Check
-              className="h-3.5 w-3.5 text-[var(--ok)]"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-          ) : (
-            <Copy
-              className="h-3.5 w-3.5 text-muted-foreground"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-          )}
+    <section className="mb-10">
+      <div className="mb-2 flex items-center justify-between gap-4">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
           <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
         </Button>
       </div>
-      <pre className="font-mono-tabular m-0 overflow-x-auto bg-card p-4 text-xs leading-relaxed text-foreground">
+      <pre tabIndex={0} className="overflow-x-auto rounded-lg bg-muted p-4 font-mono text-sm leading-relaxed">
         <code>{code}</code>
       </pre>
-    </Card>
+    </section>
   );
 }
 
@@ -185,118 +141,58 @@ export function ApiDocsView() {
   -F "exam=@exam.pdf" \\
   -F "solutions=@solutions.pdf"`;
 
-  const setExpiryExample = `# Set an expire date (auto-archives & permanently deletes PDFs after this date)
+  const setExpiryExample = `# After this date the exam is archived and its PDFs are deleted
 curl -X PATCH ${origin}/api/exams/matrix-systems \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: YOUR_EXAM_API_KEY" \\
   -d '{ "expiresAt": "2026-12-31" }'
 
-# Or archive immediately (permanently deletes PDFs, keeps live web exam)
+# Or archive now (PDFs are deleted; the web version stays)
 curl -X POST ${origin}/api/exams/matrix-systems/archive \\
   -H "x-api-key: YOUR_EXAM_API_KEY"`;
 
   return (
-    <main
-      id="main-content"
-      className="lang-en mx-auto max-w-[820px] px-4 py-8 pb-20 sm:px-6 sm:py-12"
-    >
-      <div className="mb-6">
-        <Button
-          variant="ghost"
-          size="sm"
-          asChild
-          className="group h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-        >
-          <Link href="/">
-            <ArrowLeft
-              className="h-4 w-4 transition-transform duration-150 group-hover:-translate-x-0.5"
-              strokeWidth={1.5}
-              aria-hidden="true"
-            />
-            <span>Back to archive</span>
+    <main id="main-content" lang="en" className="mx-auto max-w-[900px] px-4 pb-24 pt-4 sm:px-8 sm:pt-6">
+      <div className="-mx-2.5 mb-8 flex items-center justify-between">
+        <Button variant="ghost" size="icon" asChild>
+          <Link href="/" aria-label="All exams" title="All exams">
+            <ArrowLeft aria-hidden="true" />
           </Link>
         </Button>
+        <ThemeToggle isEn />
       </div>
 
-      <header className="mb-6 border-b border-border pb-5">
-        <p className="font-mono-tabular mb-1 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          Developer Reference
-        </p>
-        <h1 className="m-0 text-2xl font-semibold leading-tight tracking-[-0.02em] text-foreground sm:text-[1.75rem]">
-          Exam API reference
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          All GET endpoints are public. Write endpoints (POST, PATCH, DELETE)
-          require{" "}
-          <code className="font-mono-tabular rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-foreground">
-            x-api-key
-          </code>{" "}
-          or{" "}
-          <code className="font-mono-tabular whitespace-nowrap rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-foreground">
-            Authorization: Bearer &lt;EXAM_API_KEY&gt;
-          </code>
-          .
+      <header className="mb-10">
+        <h1 className="display text-5xl sm:text-6xl">Exam API</h1>
+        <p className="mt-4 max-w-[65ch]">
+          Anyone can read with GET. To write, send your key as{" "}
+          <code className="font-mono text-sm">x-api-key</code> or{" "}
+          <code className="font-mono text-sm">Authorization: Bearer</code>.
         </p>
       </header>
 
-      {/* Endpoint Table */}
-      <Card className="mb-8 gap-0 overflow-hidden py-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40">
-              <TableHead className="px-5 py-3 text-xs text-muted-foreground">
-                Method
-              </TableHead>
-              <TableHead className="px-4 py-3 text-xs text-muted-foreground">
-                Endpoint
-              </TableHead>
-              <TableHead className="px-5 py-3 text-xs text-muted-foreground">
-                Description
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {ENDPOINTS.map((ep) => (
-              <TableRow key={`${ep.method}-${ep.path}`}>
-                <TableCell className="px-5 py-3 align-top">
-                  <Badge
-                    variant="outline"
-                    className={`font-mono-tabular w-16 justify-center rounded-md text-[11px] font-medium ${getMethodBadgeClass(ep.method)}`}
-                  >
-                    {ep.method}
-                  </Badge>
-                </TableCell>
-                <TableCell className="font-mono-tabular px-4 py-3 align-top text-xs text-foreground">
-                  {ep.path}
-                </TableCell>
-                <TableCell className="whitespace-normal px-5 py-3 align-top text-sm text-muted-foreground">
-                  {ep.description}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
+      <ul className="mb-14 divide-y divide-border border-t-2 border-foreground">
+        {ENDPOINTS.map((ep) => (
+          <li
+            key={`${ep.method}-${ep.path}`}
+            className="grid gap-x-4 py-3 sm:grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)]"
+          >
+            <span className="font-bold">{ep.method}</span>
+            <code className="break-words font-mono text-sm leading-7">{ep.path}</code>
+            <span className="text-muted-foreground">{ep.description}</span>
+          </li>
+        ))}
+      </ul>
 
-      {/* Examples */}
-      <section className="space-y-4">
-        <CodeSnippet
-          title="Add a question to an existing exam"
-          code={addQuestionExample}
-        />
-        <CodeSnippet
-          title="Create or upsert a full exam"
-          code={createExamExample}
-        />
-        <CodeSnippet
-          title="Upload exam and solutions PDFs"
-          code={uploadPdfExample}
-        />
-        <CodeSnippet
-          title="Set expire date or archive exam (permanently deletes PDFs)"
-          code={setExpiryExample}
-        />
-      </section>
+      <CodeSnippet title="Add a question to an exam" code={addQuestionExample} />
+      <CodeSnippet title="Create or replace an exam" code={createExamExample} />
+      <p className="-mt-6 mb-10 max-w-[65ch] text-muted-foreground">
+        The reply includes <code className="font-mono text-sm">warnings</code>: answers that match
+        no choice, missing diagrams, repeated numbers and LaTeX that can&apos;t be drawn. The exam
+        is still saved. Sending an exam again keeps its PDFs.
+      </p>
+      <CodeSnippet title="Upload the exam and solutions PDFs" code={uploadPdfExample} />
+      <CodeSnippet title="Set an expiry date, or archive now" code={setExpiryExample} />
     </main>
   );
 }

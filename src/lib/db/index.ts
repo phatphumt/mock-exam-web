@@ -105,6 +105,11 @@ export async function ensureDb(): Promise<LibSQLDatabase<typeof schema>> {
           );`,
           `CREATE INDEX IF NOT EXISTS questions_exam_section_num_idx
           ON questions (exam_slug, section, num);`,
+          `CREATE TABLE IF NOT EXISTS pin_attempts (
+            visitor TEXT PRIMARY KEY,
+            tries INTEGER NOT NULL,
+            resets_at INTEGER NOT NULL
+          );`,
         ],
         "write"
       )
@@ -130,5 +135,3 @@ export function isSchemaMismatchError(err: unknown): boolean {
   const msg = String(err instanceof Error ? err.message : err || "").toLowerCase();
   return msg.includes("no such table") || msg.includes("no such column");
 }
-
-export const isMissingTableError = isSchemaMismatchError;

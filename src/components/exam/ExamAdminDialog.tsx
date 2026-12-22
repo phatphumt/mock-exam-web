@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Archive, Calendar, Check, Eye, EyeOff, KeyRound } from "lucide-react";
+import { m, type Variants } from "motion/react";
 import type { ExamSummary } from "@/lib/types";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,8 +23,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PinBoxes, SHAKE_MS, usePinEntry } from "../PinEntry";
 
-const SESSION_KEY_STORAGE = "phatphummock888_admin_api_key";
+// Each state lists every value: Motion sends any that are missing back to "hidden"
+const pinPanel: Variants = {
+  hidden: { opacity: 1, x: 0 },
+  typing: { opacity: 1, x: 0 },
+  checking: { opacity: 1, x: 0 },
+  wrong: { opacity: 1, x: [0, -16, 14, -10, 7, -3, 0], transition: { duration: SHAKE_MS / 1000 } },
+  open: { opacity: 0, x: 0, transition: { delay: 0.5, duration: 0.2 } },
+};
 
 interface ExamAdminDialogProps {
   open: boolean;
@@ -34,14 +41,33 @@ interface ExamAdminDialogProps {
   onExamUpdated: (updated: ExamSummary) => void;
 }
 
+function archivedText(exam: ExamSummary): string {
+  return `ย้าย ${exam.title} เข้าคลังเก็บและลบ PDF แล้ว`;
+}
+
+function ManagePin({ onOpen }: { onOpen: () => void }) {
+  const entry = usePinEntry({ manage: true, onOpen });
+  return (
+    <m.div
+      variants={pinPanel}
+      initial="hidden"
+      animate={entry.phase}
+      className="mx-auto w-full max-w-sm px-6 pb-6 pt-8"
+    >
+      <p className="mb-4 font-semibold">ใส่ PIN เพื่อจัดการข้อสอบ</p>
+      <PinBoxes {...entry} />
+    </m.div>
+  );
+}
+
 export function ExamAdminDialog({
   open,
   onOpenChange,
   exams,
   onExamUpdated,
 }: ExamAdminDialogProps) {
-  const [apiKey, setApiKey] = useState("");
-  const [showKey, setShowKey] = useState(false);
+  // The server decides; this only picks what to show. A 401 brings the PIN back.
+  const [canManage, setCanManage] = useState(false);
   const [draftDates, setDraftDates] = useState<Record<string, string>>({});
   const [busySlug, setBusySlug] = useState<string | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<ExamSummary | null>(null);
@@ -49,15 +75,6 @@ export function ExamAdminDialog({
     type: "ok" | "err";
     text: string;
   } | null>(null);
-
-  useEffect(() => {
-    try {
-      const savedKey = sessionStorage.getItem(SESSION_KEY_STORAGE);
-      if (savedKey) setApiKey(savedKey);
-    } catch {
-      // ignore
-    }
-  }, []);
 
   useEffect(() => {
     const initialDates: Record<string, string> = {};
@@ -69,59 +86,41 @@ export function ExamAdminDialog({
     setDraftDates(initialDates);
   }, [exams]);
 
-  const activeExams = useMemo(
-    () => exams.filter((e) => !e.isArchived),
-    [exams]
-  );
-  const archivedCount = useMemo(
-    () => exams.filter((e) => e.isArchived).length,
-    [exams]
-  );
+  const managedExams = useMemo(() => exams.filter((e) => !e.isArchived), [exams]);
 
-  const persistApiKey = (val: string) => {
-    setApiKey(val);
-    try {
-      if (val.trim()) sessionStorage.setItem(SESSION_KEY_STORAGE, val.trim());
-      else sessionStorage.removeItem(SESSION_KEY_STORAGE);
-    } catch {
-      // ignore
+  const showError = (res: Response, fallback: string) => {
+    if (res.status === 401) {
+      setCanManage(false);
+      setStatusMsg(null);
+    } else {
+      setStatusMsg({ type: "err", text: fallback });
     }
   };
 
-  const handleSaveExpiry = async (slug: string) => {
-    if (!apiKey.trim()) {
-      setStatusMsg({ type: "err", text: "กรุณากรอก EXAM_API_KEY ก่อน" });
-      return;
-    }
+  const handleSaveExpiry = async (exam: ExamSummary) => {
+    const { slug } = exam;
     setBusySlug(slug);
     setStatusMsg(null);
     try {
       const val = (draftDates[slug] || "").trim();
       const res = await fetch(`/api/exams/${encodeURIComponent(slug)}`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey.trim(),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ expiresAt: val || null }),
       });
-      const data = await res.json();
       if (!res.ok) {
-        setStatusMsg({
-          type: "err",
-          text: data.error || "อัปเดตวันหมดอายุไม่สำเร็จ",
-        });
+        showError(res, "อัปเดตวันหมดอายุไม่สำเร็จ");
         return;
       }
-      const updated = data.exam as ExamSummary;
+      const updated = (await res.json()).exam as ExamSummary;
       onExamUpdated(updated);
       setStatusMsg({
         type: "ok",
         text: updated.isArchived
-          ? `ย้าย ${slug} เข้าคลังเก็บและลบ PDF ถาวรแล้ว`
+          ? archivedText(updated)
           : val
-            ? `ตั้งวันหมดอายุ ${slug} เป็น ${val} แล้ว`
-            : `ล้างวันหมดอายุของ ${slug} แล้ว`,
+            ? `ตั้งวันหมดอายุ ${exam.title} เป็น ${val} แล้ว`
+            : `ล้างวันหมดอายุของ ${exam.title} แล้ว`,
       });
     } catch {
       setStatusMsg({ type: "err", text: "เชื่อมต่อ API ไม่สำเร็จ" });
@@ -130,38 +129,23 @@ export function ExamAdminDialog({
     }
   };
 
-  const handleArchiveRequest = (exam: ExamSummary) => {
-    if (!apiKey.trim()) {
-      setStatusMsg({ type: "err", text: "กรุณากรอก EXAM_API_KEY ก่อน" });
-      return;
-    }
-    setArchiveTarget(exam);
-  };
-
   const executeArchiveNow = async (exam: ExamSummary) => {
     setBusySlug(exam.slug);
     setStatusMsg(null);
     try {
       const res = await fetch(
         `/api/exams/${encodeURIComponent(exam.slug)}/archive`,
-        {
-          method: "POST",
-          headers: { "x-api-key": apiKey.trim() },
-        }
+        { method: "POST" }
       );
-      const data = await res.json();
       if (!res.ok) {
-        setStatusMsg({
-          type: "err",
-          text: data.error || "ย้ายเข้าคลังเก็บไม่สำเร็จ",
-        });
+        showError(res, "ย้ายเข้าคลังเก็บไม่สำเร็จ");
         return;
       }
-      const updated = data.exam as ExamSummary;
+      const updated = (await res.json()).exam as ExamSummary;
       onExamUpdated(updated);
       setStatusMsg({
         type: "ok",
-        text: `ย้าย ${exam.slug} เข้าคลังเก็บและลบ PDF ถาวรแล้ว`,
+        text: archivedText(updated),
       });
     } catch {
       setStatusMsg({ type: "err", text: "เชื่อมต่อ API ไม่สำเร็จ" });
@@ -174,159 +158,91 @@ export function ExamAdminDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-          <DialogHeader className="border-b border-border px-5 py-4 pr-12 sm:px-6">
-            <DialogTitle className="text-base font-semibold text-foreground">
-              จัดการวันหมดอายุและคลังเก็บ
-            </DialogTitle>
-            <DialogDescription className="text-xs leading-relaxed text-muted-foreground">
-              ตั้งวันหมดอายุหรือย้ายชุดข้อสอบเข้าคลังเก็บ
-              (เมื่อย้ายเข้าคลังเก็บ ระบบจะลบไฟล์ PDF ถาวรและคงไว้เฉพาะหน้าทำข้อสอบบนเว็บ)
+        <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+          <DialogHeader className="px-6 pt-6">
+            <DialogTitle>จัดการข้อสอบ</DialogTitle>
+            <DialogDescription>
+              ชุดที่หมดอายุหรือย้ายเข้าคลังเก็บจะถูกลบ PDF ถาวร
             </DialogDescription>
           </DialogHeader>
 
-          <div className="border-b border-border bg-muted/40 px-5 py-4 sm:px-6">
-            <Label
-              htmlFor="admin-api-key"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-foreground"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-              <span>EXAM_API_KEY</span>
-            </Label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="admin-api-key"
-                type={showKey ? "text" : "password"}
-                value={apiKey}
-                onChange={(e) => persistApiKey(e.target.value)}
-                placeholder="กรอกรหัส API Key สำหรับจัดการชุดข้อสอบ"
-                autoComplete="off"
-                className="font-mono-tabular h-9 flex-1 bg-card text-xs placeholder:font-sans"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => setShowKey((v) => !v)}
-                aria-label={showKey ? "ซ่อน API Key" : "แสดง API Key"}
-                className="h-9 w-9 shrink-0 bg-card text-muted-foreground hover:text-foreground"
-              >
-                {showKey ? (
-                  <EyeOff className="h-4 w-4" strokeWidth={1.5} />
-                ) : (
-                  <Eye className="h-4 w-4" strokeWidth={1.5} />
-                )}
-              </Button>
-            </div>
-
-            {statusMsg && (
-              <div role="status" aria-live="polite" className="mt-3">
-                <Alert
-                  variant={statusMsg.type === "err" ? "destructive" : "default"}
-                  className={
-                    statusMsg.type === "ok"
-                      ? "border-[var(--ok-border)] bg-[var(--ok-bg)] text-[var(--ok)]"
-                      : "border-[var(--err-border)] bg-[var(--err-bg)]"
-                  }
-                >
-                  <AlertDescription
+          {canManage ? (
+            <>
+              <div className="mt-4 border-b-2 border-foreground px-6">
+                {statusMsg && (
+                  <p
+                    role={statusMsg.type === "err" ? "alert" : "status"}
                     className={
-                      statusMsg.type === "ok"
-                        ? "text-xs font-medium text-[var(--ok)]"
-                        : "text-xs font-medium"
+                      statusMsg.type === "err"
+                        ? "pb-4 text-sm font-semibold text-err"
+                        : "pb-4 text-sm font-semibold"
                     }
                   >
                     {statusMsg.text}
-                  </AlertDescription>
-                </Alert>
+                  </p>
+                )}
               </div>
-            )}
-          </div>
 
-          <div className="flex-1 divide-y divide-border overflow-y-auto px-5 sm:px-6">
-            {activeExams.length === 0 ? (
-              <div className="py-10 text-center text-sm text-muted-foreground">
-                ไม่มีชุดข้อสอบที่เปิดใช้งานอยู่ในขณะนี้
-              </div>
-            ) : (
-              activeExams.map((exam) => (
-                <div key={exam.slug} className="py-4">
-                  <div className="mb-2.5 flex items-baseline justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">
-                        {exam.title}
-                      </div>
-                      <div className="font-mono-tabular text-xs text-muted-foreground">
-                        {exam.slug}
-                      </div>
-                    </div>
-                    <span className="font-mono-tabular shrink-0 text-xs text-muted-foreground">
-                      {exam.date}
-                    </span>
-                  </div>
+              <ul className="flex-1 divide-y divide-border overflow-y-auto px-6">
+                {managedExams.length === 0 ? (
+                  <li className="py-10">ไม่มีข้อสอบที่ต้องจัดการ</li>
+                ) : (
+                  managedExams.map((exam) => {
+                    const busy = busySlug === exam.slug;
+                    return (
+                      <li key={exam.slug} className="py-5">
+                        <div className="mb-3">
+                          <h3 className="text-base font-bold leading-snug">{exam.title}</h3>
+                          <p className="text-muted-foreground">
+                            {exam.slug}
+                          </p>
+                        </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Label
-                      htmlFor={`exp-${exam.slug}`}
-                      className="inline-flex items-center gap-1.5 text-xs font-normal text-muted-foreground"
-                    >
-                      <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>วันหมดอายุ</span>
-                    </Label>
-                    <Input
-                      id={`exp-${exam.slug}`}
-                      type="date"
-                      value={draftDates[exam.slug] || ""}
-                      onChange={(e) =>
-                        setDraftDates((prev) => ({
-                          ...prev,
-                          [exam.slug]: e.target.value,
-                        }))
-                      }
-                      className="font-mono-tabular h-8 w-auto bg-card px-2 text-xs"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={busySlug === exam.slug}
-                      onClick={() => handleSaveExpiry(exam.slug)}
-                      className="h-8 gap-1.5 text-xs"
-                    >
-                      <Check className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>บันทึก</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      size="sm"
-                      disabled={busySlug === exam.slug}
-                      onClick={() => handleArchiveRequest(exam)}
-                      className="h-8 gap-1.5 border border-[var(--err-border)] text-xs sm:ml-auto"
-                    >
-                      <Archive className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
-                      <span>ย้ายเข้าคลังเก็บ</span>
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="flex items-center justify-between border-t border-border bg-muted/40 px-5 py-3 text-xs text-muted-foreground sm:px-6">
-            <span>
-              ใช้งานอยู่ {activeExams.length} ชุด · คลังเก็บ {archivedCount} ชุด
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              className="h-7 px-2.5 text-xs"
-            >
-              ปิด
-            </Button>
-          </div>
+                        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                          <div className="flex items-center gap-2">
+                            <Label htmlFor={`exp-${exam.slug}`}>หมดอายุ</Label>
+                            <Input
+                              id={`exp-${exam.slug}`}
+                              type="date"
+                              value={draftDates[exam.slug] || ""}
+                              onChange={(e) =>
+                                setDraftDates((prev) => ({
+                                  ...prev,
+                                  [exam.slug]: e.target.value,
+                                }))
+                              }
+                              className="tnum h-9 w-auto"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => handleSaveExpiry(exam)}
+                            >
+                              บันทึก
+                            </Button>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => setArchiveTarget(exam)}
+                            className="-ml-3 sm:ml-auto"
+                          >
+                            ย้ายเข้าคลังเก็บ
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </>
+          ) : (
+            <ManagePin onOpen={() => setCanManage(true)} />
+          )}
         </DialogContent>
       </Dialog>
 
@@ -338,11 +254,9 @@ export function ExamAdminDialog({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              ย้าย &ldquo;{archiveTarget?.title}&rdquo; เข้าคลังเก็บ (Archive)?
-            </AlertDialogTitle>
+            <AlertDialogTitle>ย้าย “{archiveTarget?.title}” เข้าคลังเก็บ?</AlertDialogTitle>
             <AlertDialogDescription>
-              ไฟล์ PDF ข้อสอบและเฉลยจะถูกลบถาวร เหลือเฉพาะหน้าทำข้อสอบบนเว็บเท่านั้น
+              PDF ข้อสอบและเฉลยจะถูกลบถาวร กู้คืนไม่ได้ แต่ยังทำบนเว็บได้
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

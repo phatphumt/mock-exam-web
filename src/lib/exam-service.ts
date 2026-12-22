@@ -93,7 +93,8 @@ export function isExamExpired(expiresAt: string | null | undefined): boolean {
 function rowToExamSummary(
   row: ExamRow,
   part1Count: number,
-  part2Count: number
+  part2Count: number,
+  itemCount: number
 ): ExamSummary {
   const isArchived = Boolean(row.archivedAt) || isExamExpired(row.expiresAt);
   return {
@@ -108,6 +109,7 @@ function rowToExamSummary(
     mode: (row.mode as ExamMode) || "mcq",
     totalPoints: row.totalPoints,
     questionCount: part1Count + part2Count,
+    itemCount,
     part1Count,
     part2Count,
     storageKey: row.storageKey,
@@ -175,6 +177,11 @@ async function runListExamsQuery() {
       exam: exams,
       part1Count: sql<number>`COALESCE(SUM(CASE WHEN ${questions.section} = 'part1' THEN 1 ELSE 0 END), 0)`,
       part2Count: sql<number>`COALESCE(SUM(CASE WHEN ${questions.section} = 'part2' THEN 1 ELSE 0 END), 0)`,
+      itemCount: sql<number>`COALESCE(SUM(CASE
+        WHEN ${questions.id} IS NULL THEN 0
+        WHEN ${questions.section} = 'part2' THEN json_array_length(${questions.payloadJson}, '$.fields')
+        WHEN ${exams.mode} = 'mtf' THEN json_array_length(${questions.payloadJson}, '$.stmts')
+        ELSE 1 END), 0)`,
     })
     .from(exams)
     .leftJoin(questions, eq(exams.slug, questions.examSlug))
@@ -211,7 +218,8 @@ export async function listExams(filters?: {
     rowToExamSummary(
       row.exam,
       Number(row.part1Count) || 0,
-      Number(row.part2Count) || 0
+      Number(row.part2Count) || 0,
+      Number(row.itemCount) || 0
     )
   );
 
@@ -289,7 +297,12 @@ export async function getExamBySlug(slug: string): Promise<ExamDetail | null> {
     else part1.push(rowToPart1(qr));
   }
 
-  const summary = rowToExamSummary(row, part1.length, part2.length);
+  const itemCount =
+    part2.reduce((n, p) => n + p.fields.length, 0) +
+    (row.mode === "mtf"
+      ? part1.reduce((n, q) => n + (q.stmts?.length ?? 0), 0)
+      : part1.length);
+  const summary = rowToExamSummary(row, part1.length, part2.length, itemCount);
   return {
     ...summary,
     pointsEach: row.pointsEach,
@@ -379,14 +392,19 @@ function buildPart2Insert(
   };
 }
 
+function chunkRows<T>(rows: T[], size = 40): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) chunks.push(rows.slice(i, i + size));
+  return chunks;
+}
+
 async function insertQuestionRowsInChunks(
   rows: Array<typeof questions.$inferInsert>
 ) {
   if (rows.length === 0) return;
   const db = await ensureDb();
-  const chunkSize = 40;
-  for (let i = 0; i < rows.length; i += chunkSize) {
-    await db.insert(questions).values(rows.slice(i, i + chunkSize));
+  for (const chunk of chunkRows(rows)) {
+    await db.insert(questions).values(chunk);
   }
 }
 
@@ -405,7 +423,7 @@ export async function getExamMetaBySlug(slug: string): Promise<ExamSummary | nul
     [row] = await getDb().select().from(exams).where(eq(exams.slug, slug)).limit(1);
     if (!row) return null;
   }
-  return rowToExamSummary(row, 0, 0);
+  return rowToExamSummary(row, 0, 0, 0);
 }
 
 export function getDefaultExpiresAt(days = 7): string {
@@ -427,6 +445,8 @@ export async function upsertExamWithStatus(
       createdAt: exams.createdAt,
       archivedAt: exams.archivedAt,
       expiresAt: exams.expiresAt,
+      examPdfUrl: exams.examPdfUrl,
+      solutionsPdfUrl: exams.solutionsPdfUrl,
     })
     .from(exams)
     .where(eq(exams.slug, input.slug))
@@ -469,8 +489,8 @@ export async function upsertExamWithStatus(
     diagramsJson: JSON.stringify(input.diagrams ?? {}),
     tagsJson: JSON.stringify(input.tags ?? []),
     storageKey,
-    examPdfUrl: shouldArchiveNow ? "" : (input.examPdfUrl ?? ""),
-    solutionsPdfUrl: shouldArchiveNow ? "" : (input.solutionsPdfUrl ?? ""),
+    examPdfUrl: shouldArchiveNow ? "" : (input.examPdfUrl ?? existing?.examPdfUrl ?? ""),
+    solutionsPdfUrl: shouldArchiveNow ? "" : (input.solutionsPdfUrl ?? existing?.solutionsPdfUrl ?? ""),
     date: dateStr,
     expiresAt: resolvedExpiresAt,
     archivedAt: shouldArchiveNow
@@ -480,23 +500,26 @@ export async function upsertExamWithStatus(
     updatedAt: now,
   };
 
-  if (existing) {
-    await db.update(exams).set(examValues).where(eq(exams.slug, input.slug));
-  } else {
-    await db.insert(exams).values(examValues);
-  }
+  const { createdAt: _createdAt, ...changedValues } = examValues;
+  const saveExam = db
+    .insert(exams)
+    .values(examValues)
+    .onConflictDoUpdate({ target: exams.slug, set: changedValues });
 
-  // If questions or part2 arrays were explicitly provided, replace them cleanly
-  if (input.questions !== undefined || input.part2 !== undefined) {
-    await db.delete(questions).where(eq(questions.examSlug, input.slug));
-    const toInsert: Array<typeof questions.$inferInsert> = [];
-    (input.questions ?? []).forEach((q, idx) => {
-      toInsert.push(buildPart1Insert(input.slug, q, idx + 1, now));
-    });
-    (input.part2 ?? []).forEach((p, idx) => {
-      toInsert.push(buildPart2Insert(input.slug, p, idx + 1, now));
-    });
-    await insertQuestionRowsInChunks(toInsert);
+  if (input.questions === undefined && input.part2 === undefined) {
+    await saveExam;
+  } else {
+    // Question lists replace the old ones. One transaction, so two uploads of the same exam
+    // can't mix their questions and a failed upload leaves the old exam as it was.
+    const rows = [
+      ...(input.questions ?? []).map((q, i) => buildPart1Insert(input.slug, q, i + 1, now)),
+      ...(input.part2 ?? []).map((p, i) => buildPart2Insert(input.slug, p, i + 1, now)),
+    ];
+    await db.batch([
+      saveExam,
+      db.delete(questions).where(eq(questions.examSlug, input.slug)),
+      ...chunkRows(rows).map((chunk) => db.insert(questions).values(chunk)),
+    ]);
   }
 
   const result = await getExamBySlug(input.slug);

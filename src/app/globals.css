@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-app);
+  --font-sans: var(--font-app);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -28,20 +28,13 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-err: var(--err);
+  --color-err-bg: var(--err-bg);
 
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -53,54 +46,67 @@
 }
 
 :root {
-  --radius: 0.5rem;
-  --background: #f8f7f4;
-  --foreground: #16181d;
+  color-scheme: light;
+  /* Apple devices use their own fonts: San Francisco, and Thonburi for Thai. Others load Noto Sans Thai. */
+  --font-app: -apple-system, BlinkMacSystemFont, "SF Pro Text", Thonburi, var(--font-thai), system-ui, sans-serif;
+  --radius: 0.375rem;
+  --background: #ffffff;
+  --foreground: #000000;
   --card: #ffffff;
-  --card-foreground: #16181d;
+  --card-foreground: #000000;
   --popover: #ffffff;
-  --popover-foreground: #16181d;
-  --primary: #18345c;
+  --popover-foreground: #000000;
+  --primary: #000000;
   --primary-foreground: #ffffff;
-  --secondary: #ebe8e0;
-  --secondary-foreground: #16181d;
-  --muted: #f2f0ea;
-  --muted-foreground: #57534e;
-  --accent: #edf2f8;
-  --accent-foreground: #18345c;
-  --destructive: #b42318;
+  --secondary: #efefef;
+  --secondary-foreground: #000000;
+  --muted: #f4f4f4;
+  --muted-foreground: #595959;
+  --accent: #efefef;
+  --accent-foreground: #000000;
+  --destructive: #c8141e;
   --destructive-foreground: #ffffff;
-  --border: #e3dfd6;
-  --input: #cbc6ba;
-  --ring: #18345c;
+  --border: #d4d4d4;
+  --input: #8a8a8a;
+  --ring: #000000;
 
-  --chart-1: #18345c;
-  --chart-2: #0f766e;
-  --chart-3: #c2410c;
-  --chart-4: #57534e;
-  --chart-5: #78716c;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #16181d;
-  --sidebar-primary: #18345c;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #edf2f8;
-  --sidebar-accent-foreground: #18345c;
-  --sidebar-border: #e3dfd6;
-  --sidebar-ring: #18345c;
+  /* Marking colours: only ever shown after grading */
+  --ok: #08742f;
+  --ok-bg: #e6f5eb;
+  --warn: #8f5200;
+  --warn-bg: #fdf1dc;
+  --err: #c8141e;
+  --err-bg: #fdeaea;
+}
 
-  /* Semantic grading & flag tones (light-mode verified >= 4.5:1 text contrast) */
-  --ok: #146c38;
-  --ok-bg: #eef9f2;
-  --ok-border: #86cfa3;
-  --warn: #9a4a06;
-  --warn-bg: #fef7ea;
-  --warn-border: #e5b869;
-  --err: #b42318;
-  --err-bg: #fef2f2;
-  --err-border: #eba5a0;
-  --flag: #9a4a06;
-  --flag-bg: #fef7ea;
-  --flag-border: #e5b869;
+.dark {
+  color-scheme: dark;
+  --background: #000000;
+  --foreground: #f5f5f5;
+  --card: #000000;
+  --card-foreground: #f5f5f5;
+  --popover: #171717;
+  --popover-foreground: #f5f5f5;
+  --primary: #f5f5f5;
+  --primary-foreground: #000000;
+  --secondary: #262626;
+  --secondary-foreground: #f5f5f5;
+  --muted: #1b1b1b;
+  --muted-foreground: #a8a8a8;
+  --accent: #262626;
+  --accent-foreground: #f5f5f5;
+  --destructive: #ff7a72;
+  --destructive-foreground: #000000;
+  --border: #363636;
+  --input: #7a7a7a;
+  --ring: #f5f5f5;
+
+  --ok: #4fd080;
+  --ok-bg: #0c2a17;
+  --warn: #f2b750;
+  --warn-bg: #302106;
+  --err: #ff7a72;
+  --err-bg: #371110;
 }
 
 @layer base {
@@ -112,11 +118,12 @@
     @apply font-sans;
     scroll-padding-top: 76px;
     scroll-padding-bottom: 84px;
+    -webkit-text-size-adjust: 100%;
   }
   body {
     @apply bg-background text-foreground font-sans;
-    font-size: 15px;
-    line-height: 1.68;
+    font-size: 1rem;
+    line-height: 1.7;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -124,13 +131,34 @@
   }
 }
 
-.lang-en {
-  font-family: var(--font-inter), var(--font-anuphan), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+/* Titles: the same family, heavy and tight. Thai needs room for stacked vowels and tone marks. */
+.display {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 
-.font-mono-tabular {
-  font-family: var(--font-mono);
+.tnum {
   font-variant-numeric: tabular-nums;
+}
+
+:where(a, button, input, [tabindex="0"], [role="separator"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Figures are drawn in ink for white paper, so they stay on white in dark mode */
+.figure-plate {
+  color-scheme: light;
+  background: #ffffff;
+  color: #000000;
+  /* Controls on the plate keep their light colours too */
+  --background: #ffffff;
+  --foreground: #000000;
+  --muted: #f4f4f4;
+  --muted-foreground: #595959;
+  --ring: #000000;
 }
 
 .diagram-wrap {
@@ -144,6 +172,11 @@
   height: auto;
   display: block;
   margin: 0 auto;
+}
+
+/* A very tall figure is fitted to the screen; the enlarged view shows it full size */
+.diagram-wrap:not(.diagram-lightbox-svg) svg {
+  max-height: 80vh;
 }
 
 /* Semantic SVG diagram classes (camp2-mock & future STEM/Bio figures) */
@@ -183,14 +216,14 @@
 
 .diagram-wrap svg .tk {
   fill: #57534e;
-  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-family: var(--font-app);
   font-size: 12px;
   font-weight: 400;
 }
 
 .diagram-wrap svg .tt {
   fill: #16181d;
-  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-family: var(--font-app);
   font-size: 13px;
   font-weight: 500;
 }
@@ -229,7 +262,7 @@
 }
 
 .diagram-wrap svg .cl {
-  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-family: var(--font-app);
   font-size: 13.5px;
   font-weight: 600;
 }
@@ -249,7 +282,7 @@
 
 .diagram-wrap svg .bl {
   fill: #16181d;
-  font-family: var(--font-anuphan), var(--font-inter), sans-serif;
+  font-family: var(--font-app);
   font-size: 13px;
   font-weight: 600;
   text-anchor: middle;
@@ -340,8 +373,8 @@
   font-size: 14px;
   line-height: 1.55;
   color: var(--foreground);
-  border-top: 1.5px solid #16181d;
-  border-bottom: 1.5px solid #16181d;
+  border-top: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
   background: var(--card);
 }
 
@@ -356,12 +389,11 @@
   font-weight: 500;
   color: var(--foreground);
   background: var(--muted);
-  border-bottom: 1px solid #16181d;
+  border-bottom: 1px solid currentColor;
 }
 
 .diagram-wrap table.dt td {
   border-bottom: 1px solid var(--border);
-  color: var(--muted-foreground);
 }
 
 .diagram-wrap table.dt tr:last-child td {
@@ -384,6 +416,16 @@
 .diagram-lightbox-svg .figrow svg.fig {
   width: auto !important;
   max-width: 420px !important;
+}
+
+/* Long unbroken text, such as a DNA sequence, wraps instead of widening the page */
+.rich-content {
+  overflow-wrap: break-word;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .rich-content p {
@@ -421,12 +463,40 @@
 }
 
 /* Skip layout/paint for offscreen exam cards and OMR rows on large exams */
+/* The press spring from lib/springs.ts as a CSS curve, for state changes on repeated controls */
+@media (prefers-reduced-motion: no-preference) {
+  .spring {
+    transition: scale 750ms, rotate 750ms;
+    transition-timing-function: linear(0, 0.2427, 0.7417, 1.1806, 1.3823, 1.3398, 1.1588, 0.9702, 0.8619, 0.8544, 0.9153, 0.993, 1.0463, 1.0598, 1.0415, 1.0109, 0.9863, 0.9765, 0.9809, 0.9923, 1, 1.0088, 1.0084, 1, 1);
+  }
+}
+
+/* A device that opens in PDF view waits for it, instead of flashing the question view first */
+html[data-opens-split] [data-awaiting-view] {
+  visibility: hidden;
+}
+
 .cv-card {
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
+  overflow-clip-margin: 14px; /* keep focus rings from being cut off */
 }
 
 .cv-omr-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 96px;
+  overflow-clip-margin: 14px; /* keep focus rings from being cut off */
+}
+
+/* While jumping to a question; see lib/scroll-to.ts */
+html[data-jumping] :is(.cv-card, .cv-omr-row) {
+  content-visibility: visible;
+}
+
+/* Enlarged on a phone, a figure is wider than the screen and scrolls sideways */
+@media (max-width: 47.99rem) {
+  .diagram-wrap.diagram-lightbox-svg svg {
+    width: 680px !important;
+    max-width: none !important;
+  }
 }

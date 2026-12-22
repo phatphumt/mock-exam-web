@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApiKey } from "@/lib/auth";
 import { deleteQuestionById, updateQuestionById } from "@/lib/exam-service";
+import { INVALID_JSON, readJson } from "@/lib/read-json";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { updateQuestionSchema } from "@/lib/validation";
 
@@ -15,7 +16,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   try {
     const { slug, questionId } = await context.params;
-    const body = await request.json();
+    const body = await readJson(request);
+    if (body === undefined) {
+      return NextResponse.json(INVALID_JSON, { status: 400 });
+    }
     const parsed = updateQuestionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

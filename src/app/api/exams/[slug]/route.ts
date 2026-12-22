@@ -1,5 +1,5 @@
-import { after, NextResponse } from "next/server";
-import { requireApiKey } from "@/lib/auth";
+import { after, NextResponse, type NextRequest } from "next/server";
+import { requireApiKey, requireManager } from "@/lib/auth";
 import {
   notifyDiscordExamUpdate,
   shouldNotifyFromRequest,
@@ -10,6 +10,7 @@ import {
   getExamMetaBySlug,
   updateExamMeta,
 } from "@/lib/exam-service";
+import { INVALID_JSON, readJson } from "@/lib/read-json";
 import { revalidateExamCaches } from "@/lib/revalidate";
 import { updateExamSchema } from "@/lib/validation";
 
@@ -51,13 +52,16 @@ export async function GET(request: Request, context: RouteContext) {
   }
 }
 
-export async function PATCH(request: Request, context: RouteContext) {
-  const authError = requireApiKey(request);
+export async function PATCH(request: NextRequest, context: RouteContext) {
+  const authError = await requireManager(request);
   if (authError) return authError;
 
   try {
     const { slug } = await context.params;
-    const body = await request.json();
+    const body = await readJson(request);
+    if (body === undefined) {
+      return NextResponse.json(INVALID_JSON, { status: 400 });
+    }
     const parsed = updateExamSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

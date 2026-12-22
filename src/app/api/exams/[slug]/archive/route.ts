@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { requireApiKey } from "@/lib/auth";
+import { NextResponse, type NextRequest } from "next/server";
+import { requireManager } from "@/lib/auth";
 import { archiveExam } from "@/lib/exam-service";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +7,8 @@ export const preferredRegion = "sin1";
 
 type RouteContext = { params: Promise<{ slug: string }> };
 
-export async function POST(request: Request, context: RouteContext) {
-  const authError = requireApiKey(request);
+export async function POST(request: NextRequest, context: RouteContext) {
+  const authError = await requireManager(request);
   if (authError) return authError;
 
   try {

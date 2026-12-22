@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { AnimatePresence, m } from "motion/react";
 import { ArrowUp } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
+import { POP_SPRING } from "@/lib/springs";
 import { Button } from "@/components/ui/button";
-import { SPRING_SNAPPY } from "./MotionPrimitives";
 
 export function ScrollToTopButton() {
   const [visible, setVisible] = useState(false);
@@ -37,27 +37,24 @@ export function ScrollToTopButton() {
   };
 
   return (
-    <AnimatePresence>
+    <AnimatePresence initial={false}>
       {visible && !inSplitView && (
         <m.div
-          initial={{ opacity: 0, y: 12, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 10, scale: 0.9 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.94 }}
-          transition={SPRING_SNAPPY}
-          className="fixed bottom-20 right-4 z-40 sm:right-6"
+          initial={{ scale: 0, y: 16 }}
+          animate={{ scale: 1, y: 0, transition: POP_SPRING }}
+          exit={{ scale: 0, transition: { duration: 0.12 } }}
+          className="fixed bottom-20 right-4 z-20 sm:right-6"
         >
           <Button
             type="button"
             variant="outline"
             size="icon"
-            aria-label="Jump to top"
+            aria-label="กลับขึ้นด้านบน"
             title="กลับขึ้นด้านบน"
             onClick={scrollToTop}
-            className="h-10 w-10 rounded-xl bg-card/95 text-muted-foreground shadow-md backdrop-blur-sm hover:border-primary hover:text-primary"
+            className="bg-background"
           >
-            <ArrowUp className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <ArrowUp aria-hidden="true" />
           </Button>
         </m.div>
       )}

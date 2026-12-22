@@ -1,8 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { m } from "motion/react"
 import { cn } from "cn"
 import { Progress as ProgressPrimitive } from "radix-ui"
+import { GROW_SPRING } from "@/lib/springs"
 
 function Progress({
   className,
@@ -13,16 +15,22 @@ function Progress({
     <ProgressPrimitive.Root
       data-slot="progress"
       className={cn(
-        "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
+        "relative flex h-1 w-full items-center overflow-x-hidden bg-border",
         className
       )}
       {...props}
     >
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary transition-all"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-      />
+        asChild
+      >
+        <m.div
+          className="size-full flex-1 origin-left bg-foreground"
+          initial={false}
+          animate={{ scaleX: (value || 0) / 100 }}
+          transition={GROW_SPRING}
+        />
+      </ProgressPrimitive.Indicator>
     </ProgressPrimitive.Root>
   )
 }

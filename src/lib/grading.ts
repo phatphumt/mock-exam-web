@@ -43,6 +43,17 @@ export function getIboTable(exam: ExamDetail): Record<number, number> {
   return out;
 }
 
+/**
+ * Points for a true/false question. The default table stops at 4 statements, so a longer
+ * question without its own table is scored by misses: none wrong earns the "4" row, one
+ * wrong the "3" row, and so on.
+ */
+function getMtfPoints(table: Record<number, number>, correct: number, total: number): number {
+  if (table[total] !== undefined) return table[correct] ?? 0;
+  const top = Math.max(...Object.keys(table).map(Number));
+  return total > top ? (table[correct - (total - top)] ?? 0) : (table[correct] ?? 0);
+}
+
 export function isDecimalScaleExam(exam: ExamDetail): boolean {
   if (exam.mode !== "mtf" || !exam.iboPointsByCorrect) return false;
   return Object.values(exam.iboPointsByCorrect).some(
@@ -72,6 +83,7 @@ export function getChoiceLabels(exam: ExamDetail, q: Part1Question): (string | n
 
 export type QuestionGradeStatus = "correct" | "partial" | "wrong" | "unanswered";
 export type ReviewFilter =
+  | "correct"
   | "all"
   | "wrong"
   | "partial"
@@ -111,7 +123,7 @@ export function getPart1Status(
       if (chosen) answeredCount++;
       if (chosen === s.key) correctCount++;
     }
-    const earned = table[correctCount] ?? 0;
+    const earned = getMtfPoints(table, correctCount, stmts.length);
     let status: QuestionGradeStatus;
     if (stmts.length > 0 && correctCount === stmts.length) {
       status = "correct";
@@ -238,7 +250,6 @@ export interface GradeSummary {
   maxTotal: number;
   correctStmtsTotal: number;
   totalStmts: number;
-  fullQCount: number;
   doneItems: number;
   totalItems: number;
   correctQCount: number;
@@ -252,100 +263,54 @@ export interface GradeSummary {
 }
 
 export function evaluateExam(exam: ExamDetail, answers: AnswerMap): GradeSummary {
-  let earnedTotal = 0;
-  let maxTotal = 0;
-  let correctStmtsTotal = 0;
-  let totalStmts = 0;
-  let fullQCount = 0;
-  let doneItems = 0;
-  let totalItems = 0;
-  let correctQCount = 0;
-  let partialQCount = 0;
-  let wrongQCount = 0;
-  let unansweredQCount = 0;
-  let part1Earned = 0;
-  let part1Max = 0;
-  let part2Earned = 0;
-  let part2Max = 0;
+  const out: GradeSummary = {
+    earnedTotal: 0,
+    maxTotal: 0,
+    correctStmtsTotal: 0,
+    totalStmts: 0,
+    doneItems: 0,
+    totalItems: 0,
+    correctQCount: 0,
+    partialQCount: 0,
+    wrongQCount: 0,
+    unansweredQCount: 0,
+    part1Earned: 0,
+    part1Max: 0,
+    part2Earned: 0,
+    part2Max: 0,
+  };
+  const countStatus = (status: QuestionGradeStatus) => {
+    if (status === "correct") out.correctQCount++;
+    else if (status === "partial") out.partialQCount++;
+    else if (status === "unanswered") out.unansweredQCount++;
+    else out.wrongQCount++;
+  };
 
-  if (exam.mode === "mtf") {
-    for (const q of exam.questions) {
-      const res = getPart1Status(exam, q, answers);
-      part1Earned += res.earned;
-      part1Max += res.max;
-      earnedTotal += res.earned;
-      maxTotal += res.max;
-      totalStmts += res.totalSub;
-      totalItems += res.totalSub;
-      doneItems += res.answeredCount;
-      correctStmtsTotal += res.correctCount;
-      if (res.status === "correct") {
-        fullQCount++;
-        correctQCount++;
-      } else if (res.status === "partial") {
-        partialQCount++;
-      } else if (res.status === "unanswered") {
-        unansweredQCount++;
-      } else {
-        wrongQCount++;
-      }
-    }
-  } else {
-    for (const q of exam.questions) {
-      const res = getPart1Status(exam, q, answers);
-      totalItems++;
-      part1Earned += res.earned;
-      part1Max += res.max;
-      earnedTotal += res.earned;
-      maxTotal += res.max;
-      doneItems += res.answeredCount;
-      if (res.status === "correct") {
-        fullQCount++;
-        correctQCount++;
-      } else if (res.status === "unanswered") {
-        unansweredQCount++;
-      } else {
-        wrongQCount++;
-      }
-    }
-
-    if (exam.mode === "mixed") {
-      for (const p of exam.part2) {
-        const res = getPart2Status(p, answers);
-        totalItems += res.totalFields;
-        doneItems += res.answeredCount;
-        part2Earned += res.earned;
-        part2Max += res.max;
-        earnedTotal += res.earned;
-        maxTotal += res.max;
-        if (res.status === "correct") {
-          correctQCount++;
-        } else if (res.status === "partial") {
-          partialQCount++;
-        } else if (res.status === "unanswered") {
-          unansweredQCount++;
-        } else {
-          wrongQCount++;
-        }
-      }
+  for (const q of exam.questions) {
+    const res = getPart1Status(exam, q, answers);
+    countStatus(res.status);
+    out.part1Earned += res.earned;
+    out.part1Max += res.max;
+    out.totalItems += res.totalSub;
+    out.doneItems += res.answeredCount;
+    if (exam.mode === "mtf") {
+      out.totalStmts += res.totalSub;
+      out.correctStmtsTotal += res.correctCount;
     }
   }
 
-  return {
-    earnedTotal,
-    maxTotal: exam.totalPoints || maxTotal,
-    correctStmtsTotal,
-    totalStmts,
-    fullQCount,
-    doneItems,
-    totalItems,
-    correctQCount,
-    partialQCount,
-    wrongQCount,
-    unansweredQCount,
-    part1Earned,
-    part1Max,
-    part2Earned,
-    part2Max,
-  };
+  if (exam.mode === "mixed") {
+    for (const p of exam.part2) {
+      const res = getPart2Status(p, answers);
+      countStatus(res.status);
+      out.part2Earned += res.earned;
+      out.part2Max += res.max;
+      out.totalItems += res.totalFields;
+      out.doneItems += res.answeredCount;
+    }
+  }
+
+  out.earnedTotal = out.part1Earned + out.part2Earned;
+  out.maxTotal = exam.totalPoints || out.part1Max + out.part2Max;
+  return out;
 }

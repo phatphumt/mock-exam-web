@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { isManageToken, MANAGE_COOKIE } from "./site-lock";
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a, "utf8");
@@ -34,4 +35,10 @@ export function requireApiKey(request: Request): NextResponse | null {
     );
   }
   return null;
+}
+
+/** For what the Manage window does: a recently entered PIN or the API key */
+export async function requireManager(request: NextRequest): Promise<NextResponse | null> {
+  if (await isManageToken(request.cookies.get(MANAGE_COOKIE)?.value ?? "")) return null;
+  return requireApiKey(request);
 }
